@@ -10,8 +10,7 @@
 //   2) يؤكد أن الزائر يطلب `items_public` و**لا يطلب** `items` إطلاقًا.
 //   3) يؤكد أن الشاشة تقول «متوفر / آخر 2 قطع / غير متوفر» ولا تُظهر رقمًا
 //      واحدًا من أرقام الجرد (40 قطعة مثلًا).
-//   4) يحاكي قاعدة قديمة (items_public غير موجودة) ويتأكد من السقوط الآمن
-//      إلى `items` — أي أن النشر قبل الترحيل لا يُعطّل المتجر.
+//   4) يحاكي غياب items_public ويؤكد أن المتصفح لا يطلب الجدول الخام كبديل.
 //
 //  التشغيل:  python3 -m http.server 8123  ثم  node scripts/verify-stock-projection-ui.js
 // ═══════════════════════════════════════════════════════════════════════════
@@ -28,10 +27,6 @@ const ITEMS_PUBLIC = [
   { id: 11, category_id: 1, name: 'لمبة ليد متوفرة', price_text: '50', price_num: 50, stock_state: 'in', low_qty: null, image_url: null, description: null, old_price: null, images: [], updated_at: now },
   { id: 12, category_id: 1, name: 'مفتاح قارب النفاد', price_text: '30', price_num: 30, stock_state: 'low', low_qty: 2, image_url: null, description: null, old_price: null, images: [], updated_at: now },
   { id: 13, category_id: 1, name: 'سلك نافد', price_text: '20', price_num: 20, stock_state: 'out', low_qty: null, image_url: null, description: null, old_price: null, images: [], updated_at: now },
-];
-// الصف الخام (قاعدة قديمة): يحمل الأرقام — يُستخدم لفحص السقوط فقط
-const ITEMS_RAW = [
-  { id: 11, category_id: 1, name: 'لمبة ليد متوفرة', price_text: '50', price_num: 50, stock_q: 400, display_qs: 40, min_alert: 5, image_url: null, updated_at: now, deleted_at: null },
 ];
 const SETTINGS = [
   { key: 'store_name', value: 'متجر الاختبار' }, { key: 'tax_pct', value: '0' },
@@ -61,7 +56,6 @@ async function mock(page, { failPublic, failRpc }) {
       return send(ITEMS_PUBLIC);
     }
     if (table === 'items_staff') return send([]);
-    if (table === 'items') return send(ITEMS_RAW);
     if (table === 'categories') return send(CATS);
     if (table === 'settings') return send(SETTINGS);
     if (table === 'invoices') return send([]);
@@ -127,7 +121,7 @@ const shot = async (p, name) => { await p.screenshot({ path: `${SHOTS}/${name}.p
   ok('طلب أرقام المخزون من الواجهة لم يُنتج بيانات داخل التطبيق',
     await page.evaluate(() => !JSON.stringify(db).includes('stock_q')));
 
-  console.log('\n【4】 توافق خلفي — قاعدة لم يُنفَّذ عليها الترحيل بعد');
+  console.log('\n【4】 قاعدة بلا الإسقاط العام — لا fallback إلى الجدول الخام');
   const page2 = await ctx.newPage();
   const B = await mock(page2, { failPublic: true });
   const seenB = B.seen;
@@ -135,13 +129,13 @@ const shot = async (p, name) => { await p.screenshot({ path: `${SHOTS}/${name}.p
   await page2.waitForFunction(() => { try { return Array.isArray(db); } catch { return false; } }, { timeout: 20000 });
   await page2.waitForTimeout(2500);
   ok('حاول items_public أولًا', seenB.includes('items_public'), seenB.join(' · '));
-  ok('ثم سقط إلى items ولم يتعطل المتجر', seenB.includes('items'), seenB.join(' · '));
+  ok('لم يطلب الجدول الخام كبديل', !seenB.includes('items'), seenB.join(' · '));
   await page2.evaluate(() => setView('shop'));
   await page2.waitForTimeout(900);
   const grid2 = await page2.evaluate(() => document.querySelector('.shop-grid')?.innerText || '');
-  ok('المتجر ما زال يعرض منتجاته بعد السقوط', /لمبة ليد متوفرة/.test(grid2), grid2.slice(0, 60));
-  await shot(page2, 'main-app-legacy-fallback');
-  console.log(`     📸 ${SHOTS}/main-app-legacy-fallback.png`);
+  ok('لا تُحمّل منتجات خام عند غياب الإسقاط', !/لمبة ليد متوفرة/.test(grid2), grid2.slice(0, 60));
+  await shot(page2, 'main-app-no-raw-fallback');
+  console.log(`     📸 ${SHOTS}/main-app-no-raw-fallback.png`);
 
   console.log('\n【5】 🔒 SEC-2 — كتابة الموظف عبر الدوال المحصورة (لا كتابة مباشرة)');
   const page3 = await ctx.newPage();
@@ -158,7 +152,7 @@ const shot = async (p, name) => { await p.screenshot({ path: `${SHOTS}/${name}.p
   await page3.evaluate(async () => await pushItemDelete(123));
   ok('الحذف يستدعي rpc/soft_delete_item', C.calls.some((c) => c === 'POST rpc/soft_delete_item'), C.calls.join(' · '));
 
-  console.log('\n【6】 توافق خلفي — قاعدة قبل SEC-2 (الدوال غير موجودة)');
+  console.log('\n【6】 قاعدة قبل SEC-2 — لا fallback إلى كتابة مباشرة');
   const page4 = await ctx.newPage();
   const D = await mock(page4, { failPublic: false, failRpc: true });
   await page4.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
@@ -166,7 +160,7 @@ const shot = async (p, name) => { await p.screenshot({ path: `${SHOTS}/${name}.p
   await page4.waitForTimeout(600);
   await page4.evaluate(async () => await pushItemUpsert({ name: 'صنف قديم', price_text: '7', price_num: 7 }));
   ok('جرّبت upsert_item أولًا', D.calls.includes('POST rpc/upsert_item'), D.calls.join(' · '));
-  ok('ثم سقطت إلى الإدراج المباشر (كاشير لا يتوقف)', D.calls.some((c) => /^POST items$/.test(c)), D.calls.join(' · '));
+  ok('لم تحاول إدراجًا مباشرًا على items', !D.calls.some((c) => /^POST items$/.test(c)), D.calls.join(' · '));
 
   console.log('\n═══════════════════════════════════════════════════════════════');
   console.log(`  النتيجة:  ✅ ${pass} ناجح   ❌ ${fail} فاشل`);

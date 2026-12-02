@@ -211,10 +211,18 @@ describe("المستودع الحقيقي (T3.7)", () => {
     expect(cloud?.ok).toBe(true);
   });
 
-  it("الجداول الحيّة الأربعة مُفعَّل عليها Realtime في المستودع", () => {
+  it("الجداول المُذاعة مُفعَّلة في المستودع؛ وitems لا يُستهلك عبر قناة العميل", () => {
     for (const t of ["items", "categories", "settings", "invoices"]) {
       expect(inv.publications.has(t)).toBe(true);
     }
+    const sources = ["web/cloud.js", "lib/sync/realtime.ts", "lib/hooks/useShop.ts"]
+      .map((p) => fs.readFileSync(path.join(process.cwd(), p), "utf8"));
+    for (const source of sources) {
+      expect(source).not.toMatch(/\.from\(\s*['"]items['"]\s*\)/);
+      expect(source).not.toMatch(/table:\s*['"]items['"]/);
+    }
+    expect(sources[0]).toMatch(/refreshItemsOnly/);
+    expect(sources[2]).toMatch(/setInterval/);
   });
 });
 

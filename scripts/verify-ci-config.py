@@ -11,6 +11,12 @@ import re
 import sys
 from pathlib import Path
 
+# Windows console (cp1252) crashes on Arabic/box chars; keep output readable.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 try:
     import yaml
 except ImportError:  # pragma: no cover

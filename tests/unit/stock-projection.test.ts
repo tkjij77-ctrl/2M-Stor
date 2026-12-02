@@ -9,8 +9,7 @@
 //  ما نفحصه:
 //   1) الترحيل ينشئ الإسقاطين (items_public · items_staff) ويسحب select من anon.
 //   2) الإسقاط العام لا يذكر أي عمود مخزون رقمي في قائمته.
-//   3) التطبيق الرئيسي (web/cloud.js) يقرأ من الإسقاط الصحيح بحسب الدور،
-//      ويسقط إلى items إن لم يُنفَّذ الترحيل (توافق خلفي).
+//   3) واجهات التطبيق تقرأ من الإسقاط الصحيح بحسب الدور ولا تعود إلى الجدول الخام.
 //   4) منطق التحويل guestQty: 'out' ⇒ 0 · 'low' ⇒ العدد · 'in' ⇒ سقف واسع.
 //   5) خدمة الـService Worker رُفع إصدارها (وإلا لا يصل الإصلاح للأجهزة).
 // ═══════════════════════════════════════════════════════════════════════════
@@ -90,8 +89,19 @@ describe("SEC-1 — التطبيق الرئيسي يقرأ الإسقاط الص
     expect(cloud).toMatch(/staffMode/);
   });
 
-  it("يسقط إلى items عند غياب الترحيل (توافق خلفي — لا تعطيل للمتجر)", () => {
-    expect(cloud).toMatch(/if \(itemsR\.error\) \{[\s\S]{0,200}from\('items'\)\.select\('\*'\)/);
+  it("لا يعود إلى جدول items الخام عند تعذّر قراءة الإسقاط", () => {
+    expect(cloud).toMatch(/if \(itemsR\.error\) throw itemsR\.error/);
+    expect(cloud).not.toMatch(/from\('items'\)/);
+  });
+
+  it("نسخة Next والصفحة العامة لا تقرآن جدول items الخام", () => {
+    const shop = read("lib/hooks/useShop.ts");
+    const product = read("app/product/[id]/page.tsx");
+    expect(shop).not.toMatch(/from\([\"']items[\"']\)/);
+    expect(product).not.toMatch(/from\([\"']items[\"']\)/);
+    expect(shop).toMatch(/from\([\"']items_staff[\"']\)/);
+    expect(shop).toMatch(/from\([\"']items_public[\"']\)/);
+    expect(product).toMatch(/from\([\"']items_public[\"']\)/);
   });
 
   it("يحوّل صف الزائر إلى الشكل الداخلي", () => {

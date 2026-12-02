@@ -396,7 +396,6 @@ data-act="addToCart" data-json="[3,5]" data-stop
 | **T7.4/د** | `views.js` (65) + `cloud.js` (20) · `pro-checkout.js` (16) · `admin.js` (10) · `core.js` (5) · `ops.js` (5) = **121** — وكلها الآن صفر | **131 → 10** |
 | **T7.4/هـ** | `ui.js` (آخر 10 + معالجات السحب/الإفلات/الحقول) — الملف الأخير | **10 → 0** |
 | **T7.4/و** | إزالة `'unsafe-inline'` من `script-src` في `index.html` · `_headers` · `next.config.js` + برهان متصفح | **CSP صارم** |
-| التالية | `views.js` (65) · `cloud.js` (20) · `pro-checkout.js` (16) · `ui.js` (10) · `admin.js` (10) | تنازليًا |
 
 > عند وصول العدّ إلى **صفر**: تُحذف `'unsafe-inline'` من `script-src` في `_headers`
 > و`next.config.js` و`<meta>` — والفحص `verify-inline-handlers.js` يفرض ذلك تلقائيًا.
@@ -431,7 +430,7 @@ data-act="addToCart" data-json="[3,5]" data-stop
 | `verify-drift-modes.sh` | **30/30** | أوضاع الانحراف: مطابقة · ناقص · زائد · مسوّدة تُنفَّذ |
 | `verify-apply-backend-all.sh` | **20/20** | ملف اللصق الواحد قبل تنفيذه في SQL Editor |
 | `verify-grant-role.sh` | **15/15** | ترقية حسابك إلى مدير بلا كسر الأدوار |
-| `verify-ci-config.py` | **41/41** | CI/Dependabot/CodeQL + **بوابة قاعدة البيانات/المتصفح** (ومنها: `secrets` داخل `if` يُبطل الـworkflow كله) |
+| `verify-ci-config.py` | **45/45** | CI/Dependabot/CodeQL + بوابة قاعدة البيانات/المتصفح |
 | `verify-static-headers.js` | **37/37** | تطابق ترويسات الأمان بين `_headers` (السطح الثابت) و`next.config.js` — لا سطح محمي وسطح مكشوف |
 | `verify-inline-handlers.js` | **0/325** | سقف المعالجات المضمّنة (`onclick` → `data-act`) — لا يزيد أبدًا |
 | `verify-actions-args.py` | **✅** | حجج `pAct` أنواعها صحيحة + كل اسم معرّف + فعل واحد لكل عنصر + بلا `eval` |
