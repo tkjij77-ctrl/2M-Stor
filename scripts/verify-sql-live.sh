@@ -402,6 +402,19 @@ R=$(as_role anon - "select public.place_store_order('{\"name\":\"زبون الف
 echo "$R" | grep -qiE .ok.:true. && ok "الزائر ما زال يُنشئ طلبًا عبر place_store_order" || bad "طلب الزائر تعطّل بعد الإغلاق" "$R"
 
 echo ""
+echo "【12】 T7.6/ب — إغلاق ما بعد النشر على قاعدة الاختبار فقط"
+run_sql supabase/post_deploy/20261109120000_t76b_close_raw_items_read.sql "إغلاق صلاحيات items والدوال الحساسة (post-deploy)"
+[ "$(Q "select has_table_privilege('anon','public.items','select') or has_table_privilege('authenticated','public.items','select')")" = "f" ] \
+  && ok "لا anon ولا authenticated يقرأ items الخام" || bad "ما زالت صلاحية قراءة خام"
+[ "$(Q "select has_table_privilege('anon','public.items_public','select') and has_table_privilege('authenticated','public.items_staff','select')")" = "t" ] \
+  && ok "items_public/items_staff ما زالا متاحين" || bad "إغلاق الجدول أزال صلاحية إسقاط"
+[ "$(Q "select not has_function_privilege('anon','public.soft_delete_item(bigint)','execute') and not has_function_privilege('anon','public.purge_old_trash(integer)','execute') and has_function_privilege('authenticated','public.soft_delete_item(bigint)','execute')")" = "t" ] \
+  && ok "الدوال الحساسة: anon ممنوع وauthenticated مسموح" || bad "صلاحيات RPC بعد الإغلاق غير صحيحة"
+as_role authenticated "$CUST_UID" "select public.soft_delete_item($IID2)" >/dev/null
+D=$(Q "select deleted_at is null from public.items where id=$IID2")
+[ "$D" = "t" ] && ok "العميل لا يستطيع الحذف رغم صلاحية EXECUTE (لا تغيير في الصنف)" || bad "العميل اجتاز حارس soft_delete_item" "$D"
+
+echo ""
 echo "═══════════════════════════════════════════════════════════════"
 echo "  النتيجة:  ✅ $PASS ناجح   ❌ $FAIL فاشل   ⚠️  $WARN تنبيه"
 echo "═══════════════════════════════════════════════════════════════"

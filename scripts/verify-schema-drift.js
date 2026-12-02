@@ -478,11 +478,17 @@ function selfCheck() {
     inv.tablePrivileges.some((g) => /revoke\s+select\s+on\s+public\.items\s+from\s+anon/i.test(g)),
     "لا يوجد revoke select on public.items from anon"
   );
+  const closeRaw = fs.readFileSync(path.join(ROOT, "supabase", "post_deploy", "20261109120000_t76b_close_raw_items_read.sql"), "utf8");
+  check("ترحيل ما بعد النشر يسحب كل الصلاحيات الجدولية على items", /revoke\s+select,\s*insert,\s*update,\s*delete,\s*truncate,\s*references,\s*trigger on public\.items from anon/i.test(closeRaw) && /revoke\s+select,\s*insert,\s*update,\s*delete,\s*truncate,\s*references,\s*trigger on public\.items from authenticated/i.test(closeRaw));
+  check("ترحيل ما بعد النشر يسحب EXECUTE للدوال الحساسة من anon", ["soft_delete_item", "restore_item", "soft_delete_category", "restore_category", "trash_list", "purge_old_trash"].every((fn) => new RegExp(`revoke all on function public\\.${fn}\\(`, "i").test(closeRaw)));
+  check("الواجهات لا تقرأ أو تكتب items الخام", !/\\.from\\(\\s*[\"']items[\"']\\s*\\)/.test(readAppSources()));
+  check("الواجهات لا تشترك في بث الجدول الخام items", !/table:\\s*[\"']items[\"']/.test(readAppSources()));
 
-  // 4) Realtime مُغطّى للجداول الحيّة
-  const LIVE_TABLES = ["items", "categories", "settings", "invoices"];
-  const rt = inv.publications.has("*") ? LIVE_TABLES : [...inv.publications];
+  // 4) Realtime مُغطّى بالجداول الحيّة؛ items يتحدث عبر الإسقاط الدوري بعد الإغلاق
+  const LIVE_TABLES = ["categories", "settings", "invoices"];
+  const rt = inv.publications.has("*") ? [...LIVE_TABLES, "items"] : [...inv.publications];
   const missingRt = LIVE_TABLES.filter((t) => !rt.includes(t));
+  check("items مفعّل في publication لتشغيله للمشرف من جهة الخادم", rt.includes("items"));
   check("تفعيل Realtime مُسجَّل في المستودع للجداول الحيّة", missingRt.length === 0, missingRt.join(" · "));
 
   // 5) الفهارس التي تعتمد عليها الاستعلامات موجودة

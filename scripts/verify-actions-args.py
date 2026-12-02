@@ -19,6 +19,12 @@ import re
 import sys
 import pathlib
 
+# Windows console (cp1252) crashes on Arabic/box chars; keep output readable.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FILES = sorted((ROOT / 'web').glob('*.js')) + [ROOT / 'index.html']
 

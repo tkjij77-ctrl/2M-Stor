@@ -8,7 +8,7 @@
 //
 //  هذا الملف يحرس ثلاث طبقات:
 //   1) الترحيل: يسحب الصلاحيات فعلًا ويضع الحارس داخل الدالة (لا في المتصفح).
-//   2) التطبيق الرئيسي (web/): يكتب عبر RPC، ويسقط للمسار القديم بأمان.
+//   2) التطبيق الرئيسي (web/): يكتب عبر RPC فقط ولا يتجاوزها بالجدول.
 //   3) تطبيق Next (lib/sync): نفس السلوك — لا يبقى مسار كتابة مباشر.
 // ═══════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from "vitest";
@@ -18,6 +18,7 @@ import path from "node:path";
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(path.join(ROOT, p), "utf8");
 const MIGRATION = "supabase/migrations/20261107100000_items_write_rpc.sql";
+const POST_DEPLOY = "supabase/post_deploy/20261109120000_t76b_close_raw_items_read.sql";
 
 describe("SEC-2 — ترحيل الكتابة المحصورة", () => {
   const sql = existsSync(path.join(ROOT, MIGRATION)) ? read(MIGRATION) : "";
@@ -56,6 +57,25 @@ describe("SEC-2 — ترحيل الكتابة المحصورة", () => {
   });
 });
 
+describe("T7.6/ب — حزمة الإغلاق بعد النشر", () => {
+  const sql = read(POST_DEPLOY);
+
+  it("تسحب القراءة والكتابة الخام وتبقي إسقاطي القراءة متاحين", () => {
+    expect(sql).toMatch(/revoke select, insert, update, delete, truncate, references, trigger on public\.items from anon/i);
+    expect(sql).toMatch(/revoke select, insert, update, delete, truncate, references, trigger on public\.items from authenticated/i);
+    expect(sql).toMatch(/has_table_privilege\('anon', 'public\.items_public', 'select'\)/);
+    expect(sql).toMatch(/has_table_privilege\('authenticated', 'public\.items_staff', 'select'\)/);
+  });
+
+  it("تحصر دوال الأصناف وسلة المحذوفات بالمستخدمين المسجلين", () => {
+    for (const fn of ["soft_delete_item(bigint)", "restore_item(bigint)", "soft_delete_category(bigint)", "restore_category(bigint)", "trash_list()", "purge_old_trash(integer)"]) {
+      expect(sql).toMatch(new RegExp(`revoke all on function public\\.${fn.replace(/[()]/g, "\\$&")} from public, anon`, "i"));
+      expect(sql).toMatch(new RegExp(`grant execute on function public\\.${fn.replace(/[()]/g, "\\$&")} to authenticated`, "i"));
+    }
+    expect(sql).toMatch(/has_function_privilege\('anon', 'public\.soft_delete_item\(bigint\)', 'execute'\)/);
+  });
+});
+
 describe("SEC-2 — التطبيق الرئيسي يكتب عبر الدوال", () => {
   const cloud = read("web/cloud.js");
 
@@ -73,9 +93,10 @@ describe("SEC-2 — التطبيق الرئيسي يكتب عبر الدوال",
     expect(cloud).toMatch(/rpc\('archive_all_items'\)/);
   });
 
-  it("تسقط للمسار القديم عند غياب الدالة (PGRST202) — نشر بلا تعطيل", () => {
-    expect(cloud).toMatch(/function rpcMissing/);
-    expect(cloud).toMatch(/PGRST202/);
+  it("لا تسقط للجدول الخام عند غياب دالة RPC", () => {
+    expect(cloud).not.toMatch(/function rpcMissing/);
+    expect(cloud).not.toMatch(/from\('items'\)/);
+    expect(cloud).toMatch(/return \{ error, path: 'rpc' \}/);
   });
 
   it("الاستعادة من سلة المحذوفات تمر بدالة محصورة (مدير فقط)", () => {
@@ -99,13 +120,8 @@ describe("SEC-2 — نسخة Next لا تكتب على الجدول مباشرة
     expect(outbox).toMatch(/rpc\("soft_delete_item"/);
   });
 
-  it("مسار flush لا يحتوي إدراجًا/تحديثًا مباشرًا على items", () => {
-    const head = outbox.split("function rpcMissing")[0] ?? "";
-    const tail = outbox.split("function rpcMissing")[1] ?? "";
-    // المسار المباشر مسموح فقط داخل دالتي السقوط (pushItemUpsert/pushItemDelete)
-    const afterHelpers = tail.split("pushItemDelete")[1] ?? tail;
-    expect(head).not.toMatch(/from\("items"\)\.insert/);
-    expect(afterHelpers).not.toMatch(/from\("items"\)\.insert/);
+  it("لا توجد أي قراءة أو كتابة مباشرة على جدول items في outbox", () => {
+    expect(outbox).not.toMatch(/from\("items"\)/);
   });
 
   it("السحب (pullAll) يقرأ من items_staff", () => {

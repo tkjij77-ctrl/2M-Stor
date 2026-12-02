@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getIDB, setIDB } from "@/lib/db/indexedDB";
 import type { DbItem } from "@/lib/db/types";
-import { guestQty, stateFromQty } from "@/lib/db/lid";
+import { guestQty } from "@/lib/db/lid";
 
 // شكل الصف كما يعود من PostgREST (items_public — إسقاط الزائر)
 // 🔒 SEC-1 (2026-11-07): الواجهة العامة تقرأ `items_public` لا `items`، لأن
@@ -57,11 +57,6 @@ export function useShop(mode: ShopMode = "public") {
           .limit(200).order("updated_at", { ascending: false });
         if (!error && data) {
           mapped = (data as StaffItemRow[]).map(mapStaff);
-        } else if (error) {
-          // 🔁 توافق خلفي: items_staff غير موجودة بعد ⇒ الجدول الخام (RLS يحميها للموظف)
-          const legacy = await supabase.from("items").select("*")
-            .is("deleted_at", null).limit(200).order("updated_at", { ascending: false });
-          if (!legacy.error && legacy.data) mapped = (legacy.data as StaffItemRow[]).map(mapStaff);
         }
       } else {
         // 🔒 SEC-1: الواجهة العامة — بلا أرقام مخزون
@@ -78,23 +73,6 @@ export function useShop(mode: ShopMode = "public") {
               desc: r.description ?? undefined, oldP: r.old_price ?? undefined
             } as DbItem;
           });
-        } else if (error) {
-          // 🔁 توافق خلفي: قاعدة لم يُنفَّذ عليها ترحيل SEC-1 بعد ⇒ نقرأ الجدول
-          //    الخام ونشتق الحالة منه. الإصلاح الحقيقي يبقى على السيرفر.
-          const legacy = await supabase
-            .from("items").select("*").is("deleted_at", null)
-            .limit(40).order("updated_at", { ascending: false });
-          if (!legacy.error && legacy.data) {
-            mapped = (legacy.data as StaffItemRow[]).map((r) => {
-              const qs = guestQty(stateFromQty(r.display_qs ?? 0), r.display_qs ?? 0);
-              return {
-                n: r.name, p: r.price_text, pn: r.price_num, q: qs, qs,
-                min: 0, b: r.barcode || "", img: r.image_url || "", imgUrl: r.image_url || "",
-                lid: String(r.id), cid: r.id, _ts: r.updated_at,
-                catName: r.categories?.name ?? undefined
-              } as DbItem;
-            });
-          }
         }
       }
       if (mapped) {
@@ -114,17 +92,17 @@ export function useShop(mode: ShopMode = "public") {
 
   useEffect(() => {
     load();
-    // Realtime v3 — 11ms p99 (johal.in) — القناة تُبنى في المتصفح فقط
+    // لا نشترك في بث items الخام: إذن الجدول سيُسحب بعد النشر.
+    // نحدّث الإسقاط المناسب دوريًا، مع إبقاء تغييرات الأقسام لحظية.
     const supabase = createClient();
-    // 🔒 SEC-1: المتصفح العام لا يملك select على items (أرقام المخزون) —
-    //    فيستمع لتغيّر الأقسام فقط، ويُحدَّث بالمقابل عبر `reload` عند الحاجة.
-    const table = mode === "staff" ? "items" : "categories";
     const ch = supabase.channel("al-sayed-live", { config: { broadcast: { self: false } } })
-      .on("postgres_changes", { event: "*", schema: "public", table }, load)
       .on("postgres_changes", { event: "*", schema: "public", table: "categories" }, load)
       .on("system", { event: "disconnect" }, () => setTimeout(load, 1000 + Math.random()*2000))
       .subscribe();
-    return () => { supabase.removeChannel(ch); };
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState !== "hidden" && navigator.onLine) load();
+    }, 45_000);
+    return () => { window.clearInterval(refreshTimer); supabase.removeChannel(ch); };
   }, [load, mode]);
 
   return { items, loading, reload: load };

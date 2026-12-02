@@ -127,15 +127,37 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
     }
     // ── Realtime: أي تعديل من المدير يظهر فوراً على كل الأجهزة ──
     let realtimeChan = null;
-    function subscribeRealtime() {
-      if (!sb || realtimeChan) return;
+    let itemRefreshTimer = null;
+    async function refreshItemsOnly() {
+      if (!cloudReady() || !isOnline()) return;
       try {
-        realtimeChan = sb.channel('al-sayed-live')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => { pullAll(); })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => { pullAll(); })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => { pullAll(); })
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, () => { pullAll(); })
-          .subscribe();
+        const staffMode = (typeof isStaff === 'function') && isStaff();
+        const { data, error } = await (staffMode
+          ? sb.from('items_staff').select('*')
+          : sb.from('items_public').select('*'));
+        if (error) throw error;
+        mergeItems((data || []).map(normalizeItemRow).filter(r => !r.deleted_at));
+        try { localStorage.setItem('al_sayed_db', JSON.stringify(db)); } catch (e) {}
+        lastSync = Date.now();
+        setCloudStatus('on');
+        renderAll();
+        updateCartBadge();
+      } catch (e) { setCloudStatus('offline'); }
+    }
+    function subscribeRealtime() {
+      if (!sb) return;
+      try {
+        if (!realtimeChan) {
+          realtimeChan = sb.channel('al-sayed-live')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => { pullAll(); })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, () => { pullAll(); })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'invoices' }, () => { pullAll(); })
+            .subscribe();
+        }
+        // لا نشترك في بث items الخام بعد سحب صلاحية الجدول؛ نحدّث الإسقاطات دوريًا.
+        if (!itemRefreshTimer) itemRefreshTimer = setInterval(() => {
+          if (document.visibilityState !== 'hidden' && isOnline()) refreshItemsOnly();
+        }, 45000);
       } catch (e) {}
     }
     function findLocalItem(lid) {
@@ -165,47 +187,28 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
     }
 
     // ═══════════════════════════════════════════════════════════════
-    //  🔒 SEC-2 (2026-11-07): لا صلاحية كتابة مباشرة على جدول items.
-    //  السبب: أي كتابة على الجدول تحتاج `select` على أعمدته ⇒ سحب القراءة
-    //  من العميل كان مستحيلًا بلا سحب الكتابة أولًا (وإلا تعطّل الكاشير).
-    //  الآن كل كتابة تمر بدالة محصورة تتحقق من الدور على السيرفر:
-    //     upsert_item(p) · archive_all_items() · soft_delete_item(id)
-    //  وإن لم تكن الدالة موجودة (قاعدة قديمة) نعود للمسار السابق — فالترتيب
-    //  بين نشر الواجهة وتنفيذ الترحيل لا يهم.
+    //  🔒 SEC-2: كل كتابة أصناف تمر بدوال RPC محصورة تتحقق من الدور على
+    //  الخادم. لا fallback إلى الجدول الخام عند غياب الدالة؛ نُظهر الفشل
+    //  بوضوح بدل تجاوز حد الصلاحيات أو كشف أرقام المخزون.
     // ═══════════════════════════════════════════════════════════════
-    function rpcMissing(err) {
-      return !!err && (err.code === 'PGRST202' || /could not find the function|schema cache|does not exist/i.test(err.message || ''));
-    }
     async function pushItemUpsert(payload) {
       try {
         const { data, error } = await sb.rpc('upsert_item', { p: payload });
         if (!error) return { id: data && data.id, updated_at: data && data.updated_at, error: null, path: 'rpc' };
-        if (!rpcMissing(error)) return { error };
-      } catch (e) { if (!rpcMissing(e)) return { error: e }; }
-      // مسار التوافق: قاعدة بلا SEC-2
-      const q = payload.id
-        ? await sb.from('items').update({ ...payload, deleted_at: null }).eq('id', payload.id)
-        : await sb.from('items').insert(payload).select().single();
-      return { id: q.data && q.data.id, updated_at: q.data && q.data.updated_at, error: q.error, path: 'table' };
+        return { error, path: 'rpc' };
+      } catch (error) { return { error, path: 'rpc' }; }
     }
     async function pushItemDelete(cid) {
       try {
         const { error } = await sb.rpc('soft_delete_item', { p_id: cid });
-        if (!error) return { error: null, path: 'rpc' };
-        if (!rpcMissing(error)) return { error };
-      } catch (e) { if (!rpcMissing(e)) return { error: e }; }
-      const q = await sb.from('items').update({ deleted_at: new Date().toISOString() }).eq('id', cid);
-      return { error: q.error, path: 'table' };
+        return { error: error || null, path: 'rpc' };
+      } catch (error) { return { error, path: 'rpc' }; }
     }
     async function pushArchiveAll() {
       try {
         const { data, error } = await sb.rpc('archive_all_items');
-        if (!error) return { count: data, error: null, path: 'rpc' };
-        if (!rpcMissing(error)) return { error };
-      } catch (e) { if (!rpcMissing(e)) return { error: e }; }
-      const now = new Date().toISOString();
-      const q = await sb.from('items').update({ deleted_at: now }).is('deleted_at', null);
-      return { error: q.error, path: 'table' };
+        return { count: error ? undefined : data, error: error || null, path: 'rpc' };
+      } catch (error) { return { error, path: 'rpc' }; }
     }
 
     // ── رفع صورة الصنف لـ Storage (مضغوطة 1024px 0.7) ──
@@ -512,8 +515,7 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
         //    كل زائر ثم تُخفى «في العرض» فقط. الآن:
         //      • الموظف (عامل/مدير) ⇒ items_staff  (كل الأعمدة)
         //      • غيره (زائر/عميل)   ⇒ items_public (بيانات المنتج + حالة مُبهمة)
-        //    السقوط إلى items يبقي التوافق مع قاعدة لم يُنفَّذ عليها الترحيل بعد
-        //    (نشر الواجهة قبل الترحيل لا يعطّل المتجر).
+        //    لا سقوط إلى الجدول الخام؛ إن غاب الإسقاط نُبقي البيانات المحلية ونعلن عدم الاتصال.
         const staffMode = (typeof isStaff === 'function') && isStaff();
         const itemsReq = staffMode
           ? sb.from('items_staff').select('*')
@@ -525,12 +527,9 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
           sb.from('settings').select('*')
         ]);
         if (catsR.error) throw catsR.error;
-        // قاعدة قديمة (قبل SEC-1) أو صلاحية ناقصة ⇒ السلوك السابق بدل تعطيل المتجر
-        let itemsR = itemsRaw;
-        if (itemsR.error) {
-          console.warn('[SEC-1] قراءة الإسقاط فشلت — سقوط إلى items:', itemsR.error.message);
-          itemsR = await sb.from('items').select('*');
-        }
+        // لا نعود إلى الجدول الخام عند فشل الإسقاط؛ حافظ على مسار الأمان.
+        const itemsR = itemsRaw;
+        if (itemsR.error) throw itemsR.error;
         // 🗑️ T3.4: نستبعد المحذوف ناعمًا — وإلا عاد للظهور بعد كل مزامنة
         const aliveCats = (catsR.data || []).filter(r => !r.deleted_at);
         const aliveItems = (itemsR.data || []).map(normalizeItemRow).filter(r => !r.deleted_at);

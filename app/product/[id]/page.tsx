@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import { ProductActions } from "@/components/add-to-cart";
-import { guestQty, stateFromQty } from "@/lib/db/lid";
+import { guestQty } from "@/lib/db/lid";
 
 // شكل الصف كما يعود من PostgREST (العميل غير مؤنَّع في هذه الصفحة)
 // 🔒 SEC-1: الصفحة العامة تقرأ items_public (حالة مخزون لا أرقام جرد)
@@ -17,17 +17,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const { id } = await params;
   const sb = await createClient();
   const publicRes = await sb.from("items_public").select("*").eq("id", id).maybeSingle();
-  const viewErr = publicRes.error;
-  let rawItem = publicRes.data;
-  // 🔁 توافق خلفي: قاعدة لم يُنفَّذ عليها SEC-1 بعد ⇒ نقرأ الجدول الخام (للقراءة فقط)
-  if (viewErr) {
-    const legacy = await sb.from("items").select("*").eq("id", id).maybeSingle();
-    const lr = legacy.data as (ItemRow & { stock_q?: number; display_qs?: number }) | null;
-    rawItem = lr
-      ? ({ ...lr, stock_state: stateFromQty(lr.display_qs ?? 0), low_qty: (lr.display_qs ?? 0) > 0 && (lr.display_qs ?? 0) <= 3 ? lr.display_qs ?? null : null } as ItemRow)
-      : null;
-  }
-  const item = rawItem as ItemRow | null;
+  const item = publicRes.error ? null : publicRes.data as ItemRow | null;
   if (!item) return <main className="content"><p>المنتج غير موجود</p><Link href="/" className="btn btn-outline">رجوع للمتجر</Link></main>;
   // اسم القسم منفصلًا: الإسقاط ليس جدولًا، فلا علاقة تلقائية للـembed في PostgREST
   let catName: string | undefined;
@@ -52,15 +42,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       ? `الشحن ${r.shipping ?? 0} ج.م — ومجاني للطلبات فوق ${r.freeShip} ج.م`
       : `الشحن ${r.shipping ?? 0} ج.م`;
   // منتجات من نفس الصنف
-  let { data: rawRelated } = await sb.from("items_public").select("id, name, price_text, stock_state, low_qty, image_url").eq("category_id", item.category_id).neq("id", item.id).limit(6);
-  if (!rawRelated) {
-    const legacyRel = await sb.from("items").select("id, name, price_text, display_qs, image_url").eq("category_id", item.category_id).neq("id", item.id).eq("deleted_at", null).limit(6);
-    rawRelated = (legacyRel.data ?? []).map((r) => {
-      const lr = r as { id: number; name: string; price_text: string; display_qs: number | null; image_url: string | null };
-      const qs = lr.display_qs ?? 0;
-      return { id: lr.id, name: lr.name, price_text: lr.price_text, stock_state: stateFromQty(qs), low_qty: qs > 0 && qs <= 3 ? qs : null, image_url: lr.image_url };
-    });
-  }
+  const { data: rawRelated } = await sb.from("items_public").select("id, name, price_text, stock_state, low_qty, image_url").eq("category_id", item.category_id).neq("id", item.id).limit(6);
   const related = (rawRelated ?? []) as RelatedRow[];
   return (
     <main className="content" style={{ maxWidth: 1200, margin: "0 auto", paddingBottom: 40 }}>

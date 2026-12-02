@@ -22,13 +22,11 @@ let responder: (table: string, op: string, payload?: Row | Row[]) => { data?: un
   error: null,
 });
 
-// 🔒 SEC-2: الكتابة صارت عبر دوال RPC. الافتراضي هنا **قاعدة قديمة** (الدوال غير
-// موجودة ⇒ PGRST202) حتى تُبقي الاختبارات القديمة تفحص مسار السقوط نفسه.
-// والاختبارات الجديدة أسفل الملف تُفعّل rpcImpl لتفحص المسار الحديث.
+// 🔒 SEC-2: الكتابة تمر عبر دوال RPC فقط؛ كل اختبار يحدد نجاح/فشل الدالة صراحةً.
 type RpcRes = { data?: unknown; error?: unknown };
 let rpcImpl: (fn: string, args?: Row) => RpcRes = () => ({
-  data: null,
-  error: { code: "PGRST202", message: "Could not find the function public.upsert_item" },
+  data: { id: 1, updated_at: "t" },
+  error: null,
 });
 
 // pullAll يجلب الأقسام والأصناف كمصفوفات — نضمن ذلك مهما كان المُجيب
@@ -104,7 +102,7 @@ beforeEach(() => {
   calls = [];
   clearQueue();   // حالة الطابور في الذاكرة لا تُصفَّر مع localStorage
   responder = () => ({ data: { id: 1, updated_at: "t" }, error: null });
-  rpcImpl = () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function public.upsert_item" } });
+  rpcImpl = () => ({ data: { id: 1, updated_at: "t" }, error: null });
 });
 
 describe("تصنيف أخطاء المزامنة", () => {
@@ -132,9 +130,8 @@ describe("طابور المزامنة", () => {
   it("يحذف ناعمًا (deleted_at) لا نهائيًا — لا تضيع البيانات", async () => {
     queue({ t: "item-del", lid: "La", cid: 101 });
     await flushOutbox(DB());
-    const del = calls.find((c) => c.op === "update" && c.payload && "deleted_at" in c.payload);
-    expect(del).toBeTruthy();
-    expect(del!.table).toBe("items");
+    expect(calls.some((c) => c.table === "rpc:soft_delete_item" && c.op === "rpc")).toBe(true);
+    expect(calls.some((c) => c.table === "items" && c.op === "update")).toBe(false);
     expect(calls.some((c) => c.op === "delete")).toBe(false);
   });
 
@@ -172,10 +169,7 @@ describe("طابور المزامنة", () => {
   });
 
   it("🔒 عملية فاشلة دائمًا لا تمنع تنفيذ ما بعدها (كانت تعلّق الطابور)", async () => {
-    responder = (table, op) => {
-      if (table === "items" && op === "update") return { error: { code: "42703", message: 'column "x" does not exist' } };
-      return { data: { id: 9, updated_at: "t" }, error: null };
-    };
+    rpcImpl = () => ({ error: { code: "42703", message: 'column "x" does not exist' } });
     queue({ t: "item-upd", lid: "La", catLid: "Lc1" });
     queue({ t: "set", lid: "s1", key: "store_name", value: "متجري" });
     await flushOutbox(DB());
@@ -187,7 +181,7 @@ describe("طابور المزامنة", () => {
   });
 
   it("الفشل العابر يبقى في الطابور بانتظار المحاولة التالية", async () => {
-    responder = (table, op) => (op === "update" ? { error: { message: "Failed to fetch" } } : { data: { id: 1, updated_at: "t" }, error: null });
+    rpcImpl = () => ({ error: { message: "Failed to fetch" } });
     queue({ t: "item-upd", lid: "La", catLid: "Lc1" });
     await flushOutbox(DB());
     const st = outboxStatus();
@@ -196,20 +190,20 @@ describe("طابور المزامنة", () => {
   });
 
   it("«أعد المحاولة» تُرجع الفاشل للطابور", async () => {
-    responder = (table, op) => (op === "update" ? { error: { code: "42703", message: 'column "x" does not exist' } } : { data: { id: 1, updated_at: "t" }, error: null });
+    rpcImpl = () => ({ error: { code: "42703", message: 'column "x" does not exist' } });
     queue({ t: "item-upd", lid: "La", catLid: "Lc1" });
     await flushOutbox(DB());
     expect(outboxStatus().failed).toBe(1);
 
     // المستخدم أصلح السبب (كان عمودًا مفقودًا) → إعادة المحاولة تنجح
-    responder = () => ({ data: { id: 1, updated_at: "t" }, error: null });
+    rpcImpl = () => ({ data: { id: 1, updated_at: "t" }, error: null });
     expect(retryFailed()).toBe(1);
     await flushOutbox(DB());
 
     const st = outboxStatus();
     expect(st.pending).toBe(0);          // رُفعت فعلًا
     expect(st.failed).toBe(0);           // ولم تعد في قائمة الفشل
-    expect(calls.some((c) => c.table === "items" && c.op === "update")).toBe(true);
+    expect(calls.some((c) => c.table === "rpc:upsert_item" && c.op === "rpc")).toBe(true);
   });
 });
 
