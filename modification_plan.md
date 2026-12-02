@@ -12,21 +12,18 @@
 - `scripts/verify-sql-live.sh`: إضافة فحوص T7.6/ب على قاعدة الاختبار المؤقتة، بما في ذلك منع العميل من الحذف عبر الدالة المحروسة.
 - `scripts/verify-schema-drift.js`, `docs/sync.md`, `tests/unit/*`: توثيق التزامن الجديد واختبارات تمنع fallback أو اشتراك العميل في الجدول الخام.
 
-## التحقق المحلي
-- `npm run build`: نجح، وتم توليد مسارات Next الإنتاجية.
-- `npm run lint`: ناجح.
-- `npm run typecheck`: ناجح.
-- `npm test`: **175/175** اختبارًا ناجحًا (13 ملفًا).
-- `node scripts/verify-stock-projection-ui.js`: **19/19**.
+## التحقق على فرع `security/close-raw-items-read`
+- `npm run build`: ناجح محليًا وعلى CI.
+- `npm run lint` و`npm run typecheck`: ناجحان محليًا وعلى CI.
+- `npm test`: **175/175** اختبارًا ناجحًا محليًا وعلى CI (13 ملفًا).
+- `node scripts/verify-stock-projection-ui.js`: **19/19**، ونجح فحص `ui-verify` على CI.
 - `node scripts/verify-csp-strict.js`: **16/16**.
-- `node scripts/verify-pro-admin-ui.js`: **15/15**.
-- `node scripts/verify-actions-dispatch.js`: **22/22**.
-- `node scripts/verify-static-headers.js`: **49/49**.
 - `python scripts/verify-ci-config.py`: **45/45**.
 - `python scripts/verify-actions-args.py`: 243 pAct · 90 data-act · 204 اسمًا فريدًا · صفر eval.
-- `node scripts/verify-schema-drift.js --repo`: **32/32**.
-- `bash -n scripts/verify-sql-live.sh`: ناجح.
-- **فحص SQL التنفيذي لم يُشغّل**: `psql` غير مثبت؛ تشغيل `scripts/verify-sql-live.sh` تعذّر بإنشاء قاعدة الاختبار. يجب أن تنفذه CI ذات PostgreSQL 17 قبل أي نشر/تطبيق.
+- `node scripts/verify-schema-drift.js`: **32/32**.
+- PostgreSQL 17: تعذّر إنشاء قاعدة الاختبار محليًا، لكن مهمة `db-verify` في GitHub Actions نجحت، وشغّلت فحص SQL التنفيذي بما فيه قسم T7.6/ب.
+- كشف فحص Actions الأول 9 ثغرات انتقالية (high/critical) في الاعتماديات؛ عولجت في `package-lock.json` بتحديثات متوافقة عبر `npm audit fix` من دون ترقية الحزم العليا. الفحص المحلي اللاحق: **0 vulnerabilities**. CI سيعيد التحقق من القفل المحدّث.
+- Pull Request **#10** أُنشئ كمسودة لتشغيل الفحوص؛ نجحت أول جولة في البناء والاختبارات وlint/typecheck وdb-verify وui-verify وSupabase lint، وفشل `security-audit` قبل إصلاح القفل. بقيت المسودة مفتوحة حتى نجاح الجولة التالية.
 
 ## Supabase الإنتاجية — قراءات فقط، لم تتغير
 - `items_public` و`items_staff` موجودتان، وصلاحيات القراءة الأساسية مناسبة.
