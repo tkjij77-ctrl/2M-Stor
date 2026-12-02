@@ -22,8 +22,8 @@
 - `python scripts/verify-actions-args.py`: 243 pAct · 90 data-act · 204 اسمًا فريدًا · صفر eval.
 - `node scripts/verify-schema-drift.js`: **32/32**.
 - PostgreSQL 17: تعذّر إنشاء قاعدة الاختبار محليًا، لكن مهمة `db-verify` في GitHub Actions نجحت، وشغّلت فحص SQL التنفيذي بما فيه قسم T7.6/ب.
-- كشف فحص Actions الأول 9 ثغرات انتقالية (high/critical) في الاعتماديات؛ عولجت في `package-lock.json` بتحديثات متوافقة عبر `npm audit fix` من دون ترقية الحزم العليا. الفحص المحلي اللاحق: **0 vulnerabilities**. CI سيعيد التحقق من القفل المحدّث.
-- Pull Request **#10** أُنشئ كمسودة لتشغيل الفحوص؛ نجحت أول جولة في البناء والاختبارات وlint/typecheck وdb-verify وui-verify وSupabase lint، وفشل `security-audit` قبل إصلاح القفل. بقيت المسودة مفتوحة حتى نجاح الجولة التالية.
+- كشف فحص Actions الأول 9 ثغرات انتقالية (high/critical) في الاعتماديات؛ عولجت في `package-lock.json` بتحديثات متوافقة عبر `npm audit fix` من دون ترقية الحزم العليا. فحص `npm audit --audit-level=high`: صفر ثغرات.
+- Pull Request **#10**: نجحت الجولة الثانية من CI بالكامل، **8/8 مهام** (build، lint/typecheck، test، security-audit، db-verify، ui-verify، e2e، Supabase lint). طلب الدمج جاهز للمراجعة، ولم يُدمج.
 
 ## Supabase الإنتاجية — قراءات فقط، لم تتغير
 - `items_public` و`items_staff` موجودتان، وصلاحيات القراءة الأساسية مناسبة.
