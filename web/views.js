@@ -928,7 +928,7 @@ function vArgs() {
                 '<div class="receipt-copy" style="padding:10px 0">' +
                     '<div style="text-align:center;margin-bottom:10px"><div style="font-size:1.6rem;margin-bottom:2px">🧾</div><h2 style="font-size:1.3rem;margin:0">' + esc(settings.store) + '</h2>' +
                     (settings.address ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:2px">' + esc(settings.address) + '</div>' : '') +
-                    (settings.phone ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:1px">📞 ' + esc(settings.phone) + '</div>' : '') +
+                    (waNumber(settings.phone) ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:1px">📞 ' + esc(settings.phone) + '</div>' : '') +
                     '<div style="color:var(--text-muted);font-size:.78rem;margin-top:6px"><b>'+copyLabel+'</b> • فاتورة ' + invNo + '</div>' +
                     '<div style="color:var(--text-muted);font-size:.75rem;margin-top:2px" title="'+esc(inv.date)+'">📅 ' + esc(dtFull) + ' • 👤 ' + esc(inv.customer) + '</div>' +
                     '<div style="color:var(--text-muted);font-size:.72rem;margin-top:1px">البائع: ' + esc(inv.user || '—') + ' • ' + esc(inv.status||'قيد المعالجة') + '</div></div>' +
@@ -1026,6 +1026,9 @@ function vArgs() {
         if (!d) return '';
         if (d.startsWith('00')) d = d.slice(2);
         else if (d.startsWith('0')) d = '20' + d.slice(1);
+        // 🚫 2026-12-26: رقم مزيّف (نفس الرقم مكرَّرًا ٧ مرات أو أكثر، مثل 01000000000)
+        // لا يُعدّ رقمًا: لا يُعرض للزبون ولا يُفتح عليه واتساب. الصمت أصدق من رقم كاذب.
+        if (/(\d)\1{6,}$/.test(d)) return '';
         return d.length >= 9 ? d : '';
     }
 

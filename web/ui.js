@@ -429,6 +429,12 @@ function dragReset(ev, el) {
         document.getElementById('modal').style.display = 'flex';
     }
     function saveSettingsForm() {
+        // 🚫 2026-12-26: لا نحفظ رقمًا مزيّفًا (نفس الرقم مكرَّرًا مثل 01000000000).
+        // إما رقم حقيقي، أو اتركه فارغًا (فنُخفي الهاتف وواتساب بدل عرض رقم كاذب).
+        const phoneRaw = document.getElementById('set-phone').value.trim();
+        if (phoneRaw && /(\d)\1{6,}$/.test(phoneRaw.replace(/\D/g, ''))) {
+            return toast('✍️ هذا الرقم مزيّف (أرقام مكرَّرة). اكتب رقم المحل الحقيقي أو اتركه فارغًا.');
+        }
         settings.store = document.getElementById('set-store').value.trim() || '2M-Stor';
         settings.address = document.getElementById('set-address').value.trim();
         settings.phone = document.getElementById('set-phone').value.trim();

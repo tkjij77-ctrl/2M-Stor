@@ -283,9 +283,16 @@ function actCloseDetailIfBackdrop(ev, el) {
         return note;
     }
 
+    /** 📞 الرقم إن كان حقيقيًا — يرفض الوهمي المكرَّر (01000000000) فلا يُعرض للزبون */
+    function phoneShown(raw) {
+        const d = String(raw || '').replace(/\D/g, '');
+        if (!d || /(\d)\1{6,}$/.test(d)) return '';
+        return String(raw).trim();
+    }
+
     function legalContent(kind) {
         const store = esc(settings.store || 'المتجر');
-        const contact = settings.phone ? (' — للتواصل: ' + esc(settings.phone)) : '';
+        const contact = phoneShown(settings.phone) ? (' — للتواصل: ' + esc(phoneShown(settings.phone))) : '';
         if (kind === 'privacy') return {
             title: '🔒 الخصوصية — ما نجمعه فعلًا',
             html: '<p>نجمع الحد الأدنى فقط لتشغيل المتجر:</p>' +
@@ -343,7 +350,7 @@ function actCloseDetailIfBackdrop(ev, el) {
         const c = document.getElementById('landing-contact');
         if (c) {
             const rows = [];
-            if (settings.phone) rows.push('<p>📞 ' + esc(settings.phone) + '</p>');
+            if (phoneShown(settings.phone)) rows.push('<p>📞 ' + esc(phoneShown(settings.phone)) + '</p>');
             if (settings.address) rows.push('<p>📍 ' + esc(settings.address) + '</p>');
             c.innerHTML = rows.length ? rows.join('') : '<p style="opacity:.7">لم تُضَف بيانات تواصل بعد — أضفها من الإعدادات.</p>';
         }
