@@ -19,6 +19,9 @@
 //  لا تبعية خارجية: fetch من Node 18+.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 const DEFAULT_URL = 'https://uzzxhbotbshsgpdnbrmd.supabase.co';
 // مفتاح anon عام منشور في الموقع نفسه (ليس سرًّا) — القراءة محمية بـ RLS والأدوار
 const DEFAULT_ANON =
@@ -442,6 +445,20 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 // تشغيل مباشر فقط (لا عند الاستيراد في الاختبارات)
-if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('tools/stor-cli.mjs')) {
+//
+// 🚨 2026-12-26: كان الشرط «مسار الملف ينتهي بـtools/stor-cli.mjs» — فإن نسخ
+// المستخدم الملف إلى مجلد آخر (أو عمل منه أمرًا عالميًا stor) **لا يحدث شيء**:
+// لا خرج ولا خطأ، وكود الخروج 0. عطّل الأداة بصمت عند أول نقل لها.
+// الصح: نقارن الملف المُنفَّذ بالملف الحالي نفسه (بعد فكّ الاختصارات).
+function invokedDirectly() {
+  try {
+    if (!process.argv[1]) return false;
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (invokedDirectly()) {
   main().then((code) => { if (code) process.exitCode = code; });
 }

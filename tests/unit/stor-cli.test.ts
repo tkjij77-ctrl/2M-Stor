@@ -4,6 +4,10 @@
 //  لذلك نختبر: التحليل · التقنيع · تحديد الفترة · خطة الجرد · صياغة الخرج.
 // ═══════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from "vitest";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 // ملاحظة: ملف .mjs بلا تعريفات أنواع — `allowJs` يمنحه استنتاجًا كافيًا، فلا حاجة لتوجيه ts.
 import {
   num, money, maskPhone, isoDate, parseArgs, resolveRange, parseCountsCsv,
@@ -209,5 +213,41 @@ describe("صياغة الخرج (الأرقام كما هي من السيرفر)
     expect(text).toContain("قيد المعالجة");
     expect(text).toContain("010****5678");
     expect(text).not.toContain("01012345678");
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  🚨 2026-12-26 — عطل حقيقي وقع في التشغيل الفعلي:
+//  بوابة التشغيل كانت تفحص «هل المسار ينتهي بـtools/stor-cli.mjs؟»، فمن ينسخ
+//  الملف إلى مجلد آخر (أو يعمل منه أمرًا عالميًا) لا يرى أي خرج ولا خطأ —
+//  كود الخروج 0 وكأن شيئًا لم يحدث. الاختبار التالي يمنع رجوع العطل.
+// ═══════════════════════════════════════════════════════════════════════════
+describe("stor-cli — يعمل من أي مسار واسم ملف", () => {
+  const CLI = path.resolve(__dirname, "../../tools/stor-cli.mjs");
+
+  it("نسخة باسم/مسار مختلف تُطبع شاشة الأوامر (لا موت صامت)", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "stor-cli-"));
+    try {
+      const copy = path.join(dir, "stor-cli.mjs");
+      copyFileSync(CLI, copy);
+      const out = execFileSync(process.execPath, [copy, "--help"], { encoding: "utf8" });
+      expect(out).toContain("استخدام: stor");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ومن داخل مجلد عمل مختلف بمسار نسبي", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "stor-cli-"));
+    try {
+      const copy = path.join(dir, "cli.mjs");
+      copyFileSync(CLI, copy);
+      const out = execFileSync(process.execPath, ["./cli.mjs", "--help"], {
+        cwd: dir, encoding: "utf8",
+      });
+      expect(out).toContain("استخدام: stor");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
