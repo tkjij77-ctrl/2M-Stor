@@ -110,8 +110,12 @@ describe("SEC-1 — التطبيق الرئيسي يقرأ الإسقاط الص
   });
 
   it("خدمة الـService Worker رُفع إصدارها (الإصلاح يصل للأجهزة)", () => {
+    // 🚨 2026-12-26: كان الفحص عن مدى ثابت (v3[7-9]) فصار يعتمد على الصدفة.
+    // الأهم: الرقم لا ينزل أبدًا — كاش باسم قديم = ملفات web/*.js قديمة للأبد.
     const sw = read("sw.js");
-    expect(sw).toMatch(/const CACHE = 'al-sayed-v3[7-9]'/);
+    const m = sw.match(/const CACHE = 'al-sayed-v(\d+)'/);
+    expect(m, "اسم الكاش غير موجود في sw.js").toBeTruthy();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(40);
   });
 });
 

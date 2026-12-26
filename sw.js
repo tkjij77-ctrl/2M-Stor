@@ -1,5 +1,9 @@
-// Service Worker — 2M-Stor v36 (SEC-1: إسقاط المخزون · SEC-2: كتابة عبر دوال محصورة)
-const CACHE = 'al-sayed-v39';   // 🔒 T7.4/هـ-و (2026-11-08): صفر معالج مضمّن + CSP بلا unsafe-inline   // 🔒 T5.1 — الكود مفكوك في web/*.js (تُخزَّن مسبقًا)
+// Service Worker — 2M-Stor v37
+// 🚨 2026-12-26: كانت ملفات web/*.js تُقرأ cache-first (الكاش أولًا) واسم الكاش لم يتغيّر
+// منذ 2026-11-09 ⇒ أي نشر جديد لا يصل للمتصفح أبدًا: الصفحة تُحدَّث والكود يبقى قديمًا.
+// الصح: اسم كاش جديد لكل نشر (يُبطِل القديم) + الشبكة أولًا في ملفات التطبيق مع
+// الرجوع للكاش عند انقطاع الإنترنت (الأوفلاين يبقى شغّالًا).
+const CACHE = 'al-sayed-v40';   // ← يزيد مع كل تغيير في كود التطبيق (يُبطِل كاش النسخة السابقة)
 const URLS = [
   'index.html',
   'manifest.json',
@@ -89,7 +93,18 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
+  // 🚨 2026-12-26: كان هذا السطر cache-first، فتُقدَّم ملفات web/*.js القديمة من الكاش
+  // مهما نُشر جديد. الآن: الشبكة أولًا (فتصل أي تعديلات فورًا) والكاش احتياطي للأوفلاين.
   e.respondWith(
-    caches.match(e.request).then(r => r || fetch(e.request).catch(() => caches.match('index.html')))
+    fetch(e.request)
+      .then(r => {
+        // لا نخزّن إلا استجابات سليمة من نفس الأصل (كي لا يتلوّث الكاش بصفحة خطأ)
+        if (r && r.ok && url.origin === self.location.origin) {
+          const cp = r.clone();
+          caches.open(CACHE).then(c => c.put(e.request, cp)).catch(() => {});
+        }
+        return r;
+      })
+      .catch(() => caches.match(e.request).then(r => r || caches.match('index.html')))
   );
 });

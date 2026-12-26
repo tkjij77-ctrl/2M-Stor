@@ -20,8 +20,12 @@ const PRO = ["pro-store", "pro-admin", "pro-checkout"];
 const MIGRATION = "supabase/migrations/20261025120000_pro_store.sql";
 
 describe("تحميل وحدات المتجر الاحترافي", () => {
+  // 🚨 2026-12-26: مسارات index.html صار عليها بصمة نسخة (`?v=...`) لكسر كاش
+  // الـservice worker القديم — نجرّدها هنا كي يبقى الفحص عن التحميل والترتيب.
+  const stripVer = (html: string) => html.replace(/\?v=[^"]+/g, "");
+
   it("index.html يحمّل الوحدات الثلاث بعد boot.js وبالترتيب", () => {
-    const html = read("index.html");
+    const html = stripVer(read("index.html"));
     const bootAt = html.indexOf('src="web/boot.js"');
     expect(bootAt).toBeGreaterThan(-1);
     let last = bootAt;
@@ -33,7 +37,7 @@ describe("تحميل وحدات المتجر الاحترافي", () => {
   });
 
   it("index.html يربط ملف الأنماط pro.css", () => {
-    expect(read("index.html")).toContain('href="web/pro.css"');
+    expect(stripVer(read("index.html"))).toContain('href="web/pro.css"');
   });
 
   it("الـ Service Worker يخزّن كل ملفات المتجر مسبقًا (وإلا اختفت أوفلاين)", () => {
