@@ -202,6 +202,8 @@ export type Database = {
       }
       profiles: {
         Row: {
+          // 🆕 B2 (2026-12-26): created_at · active (الإيقاف الناعم)
+          active: boolean
           created_at: string
           display_name: string | null
           id: string
@@ -209,6 +211,7 @@ export type Database = {
           username: string
         }
         Insert: {
+          active?: boolean
           created_at?: string
           display_name?: string | null
           id: string
@@ -216,6 +219,7 @@ export type Database = {
           username: string
         }
         Update: {
+          active?: boolean
           created_at?: string
           display_name?: string | null
           id?: string

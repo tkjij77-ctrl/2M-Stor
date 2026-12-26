@@ -286,6 +286,8 @@
     }
     /** رسالة القفل الموحّدة */
     function lockMessage(seconds, scope) {
+        // 🔒 B2 (2026-12-26): الحساب الموقوف من لوحة المدير
+        if (scope === 'disabled') return '🚫 هذا الحساب موقوف — كلّم مدير المتجر لتفعيله';
         const mins = Math.max(1, Math.ceil((seconds || 0) / 60));
         const why = scope === 'device' ? 'هذا الجهاز' : scope === 'ip' ? 'هذه الشبكة' : 'هذا الحساب';
         return '🔒 قُفل الدخول على ' + why + ' بسبب محاولات فاشلة متكررة — حاول بعد ' + mins + ' دقيقة';

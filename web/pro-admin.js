@@ -151,6 +151,9 @@ function proAdminNavItems() {
         { v: 'categories', ic: '📂', l: 'الأقسام' },
         { v: 'banners', ic: '🖼️', l: 'البنرات والعروض' },
         { v: 'customers', ic: '👥', l: 'العملاء والصلاحيات' },
+        // 🆕 B2 (2026-12-26): شاشتان كانتا ناقصتين فعلًا
+        { v: 'workers', ic: '👷', l: 'العاملون' },
+        { v: 'security', ic: '🔒', l: 'الأمان والحساب' },
         { v: 'settings', ic: '⚙️', l: 'إعدادات المتجر' }
     ];
 }
@@ -280,6 +283,8 @@ function proAdminRender() {
         categories: ['📂 الأقسام', 'إضافة وترتيب وتصوير الأقسام'],
         banners: ['🖼️ البنرات والعروض', 'سلايدر الصفحة الرئيسية'],
         customers: ['👥 العملاء والصلاحيات', 'الأدوار وما يستطيعه كل دور'],
+        workers: ['👷 العاملون', 'من يدخل النظام · إيقاف · استعادة كلمة المرور'],
+        security: ['🔒 الأمان والحساب', 'كلمة مرورك · قفل الكاونتر · الحسابات الموقوفة'],
         settings: ['⚙️ إعدادات المتجر', 'الهوية والدفع والشحن']
     };
     const t = titles[proAdminState.view] || titles.overview;
@@ -301,11 +306,15 @@ function proAdminRender() {
         case 'categories': html += proViewCategories(); break;
         case 'banners': html += proViewBanners(); break;
         case 'customers': html += proViewCustomers(); break;
+        case 'workers': html += proViewWorkers(); break;
+        case 'security': html += proViewSecurity(); break;
         case 'settings': html += proViewSettings(); break;
         default: html += proViewOverview();
     }
     content.innerHTML = html;
     if (proAdminState.view === 'customers') proLoadCustomers();
+    if (proAdminState.view === 'workers') proLoadStaff();
+    if (proAdminState.view === 'security') proLoadStaff();
     if (proAdminState.view === 'banners') proLoadBanners().then(() => {
         const c = document.getElementById('proAdminContent');
         if (c && proAdminState.view === 'banners') c.innerHTML = (proPreview ? '' : '') + proViewBanners();
@@ -1316,7 +1325,7 @@ async function proChangeRole(id, role) {
     if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ تغيير الصلاحيات');
     if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ يحتاج اتصالًا بالسحابة');
     const { error } = await sb.from('profiles').update({ role: role }).eq('id', id);
-    if (error) return toast('❌ ' + (error.message || 'تعذّر التحديث'));
+    if (error) return toast(proStaffErrMsg(error), 5000);
     if (proCustomersCache) proCustomersCache.forEach(u => { if (u.id === id) u.role = role; });
     toast('✅ تم تغيير الدور');
     logAction('تغيير دور مستخدم', role);
@@ -1463,6 +1472,281 @@ function proInitPreviewMode() {
         } catch (e) {}
     }, 700);
     return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  11-ب) B2 — العاملون · قفل الحساب · كلمة المرور   (2026-12-26)
+//
+//  المبدأ: لا أحد يرى كلمة مرور أحد — ولا المدير.
+//    · إيقاف/تفعيل حساب      → RPC admin_set_profile (مدير فقط + audit_log)
+//    · تغيير الدور           → نفس الـRPC (يمنع فقدان آخر مدير نشط)
+//    · كلمة مرور عامل نُسيها → رابط إعادة تعيين على إيميله (resetPasswordForEmail)
+//    · كلمة مرورك أنت        → تغييرها بكلمة المرور الحالية (updateUser)
+//    · الموقوف               → my_role() ترجع null ⇒ كل RLS تُغلَق + login_gate يرفضه
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proStaffCache = null;      // [{id, username, display_name, role, active, email}]
+let proStaffLoading = false;
+let proStaffQuery = '';
+
+function proStaffRoleName(r) {
+    return { admin: '🛡️ مدير', worker: '👷 عامل', customer: '👤 عميل' }[r] || r;
+}
+
+/** يجلب الفريق مع الإيميلات عبر RPC مدير-فقط، ويسقط بأمان لقائمة profiles */
+async function proLoadStaff(force) {
+    if (proStaffCache && !force) return proStaffCache;
+    if (proStaffLoading) return proStaffCache;
+    if (proPreview) {
+        // في وضع المعاينة نعرض كاش العملاء المحمّل إن وُجد (بلا إيميلات)
+        proStaffCache = (proCustomersCache || []).map(u => Object.assign({}, u, { email: '' }));
+        proStaffRenderIfNeeded();
+        return proStaffCache;
+    }
+    if (typeof cloudReady !== 'function' || !cloudReady()) { proStaffCache = []; proStaffRenderIfNeeded(); return proStaffCache; }
+    proStaffLoading = true;
+    try {
+        if (sb && typeof sb.rpc === 'function') {
+            const { data, error } = await sb.rpc('admin_profiles_with_email');
+            if (!error && Array.isArray(data)) { proStaffCache = data; proStaffLoading = false; proStaffRenderIfNeeded(); return proStaffCache; }
+            // الترحيل لم يُطبَّق بعد؟ نكمل بقائمة profiles العادية (بلا إيميل)
+            if (error) console.warn('[staff] admin_profiles_with_email:', error.message);
+        }
+        const { data } = await sb.from('profiles').select('*').order('created_at');
+        proStaffCache = (data || []).map(u => Object.assign({ active: true, email: '' }, u));
+    } catch (e) { proStaffCache = []; }
+    proStaffLoading = false;
+    proStaffRenderIfNeeded();
+    return proStaffCache;
+}
+
+function proStaffRenderIfNeeded() {
+    if (proAdminState.view !== 'workers' && proAdminState.view !== 'security') return;
+    const c = document.getElementById('proAdminContent');
+    if (!c) return;
+    c.innerHTML = proAdminState.view === 'workers' ? proViewWorkers() : proViewSecurity();
+}
+
+function proStaffList() {
+    return (proStaffCache || []).filter(u => u.role === 'admin' || u.role === 'worker');
+}
+function proStaffCustomers() {
+    const q = proStaffQuery.trim().toLowerCase();
+    return (proStaffCache || []).filter(u => {
+        if (u.role !== 'customer' || u.active === false) return false;
+        if (!q) return true;
+        return (String(u.username || '') + ' ' + String(u.display_name || '') + ' ' + String(u.email || '')).toLowerCase().includes(q);
+    });
+}
+
+function proViewWorkers() {
+    const staff = proStaffList();
+    const suspended = staff.filter(u => u.active === false).length;
+    const cloudOff = !(typeof cloudReady === 'function' && cloudReady());
+
+    const row = (u) => {
+        const suspendedRow = u.active === false;
+        return '<div style="display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap">' +
+            '<div style="width:40px;height:40px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;font-size:1.05rem;flex-shrink:0;' + (suspendedRow ? 'opacity:.5;filter:grayscale(1)' : '') + '">' +
+                (u.role === 'admin' ? '🛡️' : '👷') + '</div>' +
+            '<div style="flex:1;min-width:150px">' +
+                '<div style="font-weight:800;font-size:.86rem">' + esc(u.display_name || u.username) +
+                    (suspendedRow ? ' <span style="font-size:.68rem;font-weight:900;color:#c0392b;background:#fdecea;padding:2px 7px;border-radius:99px">موقوف</span>' : '') + '</div>' +
+                '<div style="font-size:.71rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) +
+                    (u.email ? ' · ' + esc(u.email) : '') + '</div>' +
+            '</div>' +
+            '<select ' + pAct("proStaffSetRole", [('' + u.id + ''), pAct.VALUE], "change") + ' style="padding:6px 10px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);font-family:inherit;font-weight:800;font-size:.76rem">' +
+                ['admin', 'worker', 'customer'].map(r => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + proStaffRoleName(r) + '</option>').join('') +
+            '</select>' +
+            '<button class="btn btn-outline" style="padding:7px 11px;font-size:.74rem;white-space:nowrap" ' + pAct("proStaffResetPass", [('' + u.id + '')], "click") + ' title="إرسال رابط تعيين كلمة المرور على إيميله">📧 كلمة المرور</button>' +
+            '<button class="btn btn-outline" style="padding:7px 11px;font-size:.74rem;white-space:nowrap' + (suspendedRow ? ';color:var(--success);border-color:var(--success)' : ';color:#c0392b;border-color:#c0392b') + '" ' +
+                pAct("proStaffToggleActive", [('' + u.id + ''), !suspendedRow], "click") + '>' +
+                (suspendedRow ? '🔓 تفعيل' : '🔒 إيقاف') + '</button>' +
+        '</div>';
+    };
+
+    const customerRows = proStaffCustomers().slice(0, 40).map(u =>
+        '<div style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border)">' +
+            '<div style="width:34px;height:34px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;flex-shrink:0">👤</div>' +
+            '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.83rem">' + esc(u.display_name || u.username) + '</div>' +
+            '<div style="font-size:.7rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) + (u.email ? ' · ' + esc(u.email) : '') + '</div></div>' +
+            '<button class="btn btn-primary" style="padding:7px 12px;font-size:.75rem" ' + pAct("proStaffSetRole", [('' + u.id + ''), 'worker'], "click") + '>👷 تعيين كعامل</button>' +
+        '</div>').join('');
+
+    return '<div class="pro-kpi-grid" style="grid-template-columns:repeat(3,1fr)">' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">🛡️ المديرون</div><div class="pro-kpi-val">' + staff.filter(u => u.role === 'admin').length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">👷 العاملون</div><div class="pro-kpi-val">' + staff.filter(u => u.role === 'worker').length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">⛔ الموقوفون</div><div class="pro-kpi-val" style="' + (suspended ? 'color:#c0392b' : '') + '">' + suspended + '</div></div>' +
+        '</div>' +
+
+        (cloudOff ? '<div class="pro-card"><div style="font-weight:800;font-size:.84rem;color:#7a5200;background:#fff7e6;border:1px solid #f5b62c;padding:11px 13px;border-radius:12px">📡 إدارة الحسابات تحتاج اتصالًا بالسحابة — افتح اللوحة من الموقع وأنت متصل.</div></div>' : '') +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>👥 الفريق (' + staff.length + ')</h3></div>' +
+            (staff.length ? staff.map(row).join('') : '<div style="padding:20px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.84rem">' +
+                (proStaffLoading ? '⏳ جاري التحميل...' : 'لا يوجد عاملون بعد — عيّن حسابًا من القائمة أدناه') + '</div>') +
+            '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:10px;line-height:1.9">' +
+                '🔑 «📧 كلمة المرور» ترسل رابط تعيين على إيميل العامل — <b>لا يراها أحد ولا تُخزَّن في الصفحة</b>.<br>' +
+                '⛔ «إيقاف» يُخرج الحساب من كل الصلاحيات فورًا (ولو كان داخلًا)، ويمنعه من الدخول.' +
+            '</div>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>➕ إضافة عامل</h3></div>' +
+            '<div style="font-size:.78rem;color:var(--text-muted);font-weight:700;margin-bottom:10px;line-height:1.8">' +
+                'العامل يعمل حسابًا بنفسه من الموقع (إيميل + كلمة مرور)، ثم تختاره من هنا وتعيّنه عاملًا. ' +
+                'هذا هو المسار الآمن: لا مدير يكتب كلمة مرور أحد.</div>' +
+            '<input type="text" value="' + esc(proStaffQuery) + '" placeholder="🔍 ابحث باسم المستخدم أو الإيميل" ' +
+                pAct("proStaffSearch", [pAct.VALUE], "input") + ' style="width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:700;margin-bottom:6px">' +
+            (customerRows || '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.82rem">' +
+                (proStaffLoading ? '⏳ جاري التحميل...' : (proStaffQuery ? 'لا نتائج لهذا البحث' : 'لا يوجد عملاء مسجّلون بعد')) + '</div>') +
+        '</div>';
+}
+
+function proViewSecurity() {
+    const me = (proStaffCache || []).find(u => u.username === sessionUser) || null;
+    const suspended = proStaffList().filter(u => u.active === false);
+
+    return '<div class="pro-card"><div class="pro-card-head"><h3>👤 حسابك</h3></div>' +
+            '<div style="display:flex;align-items:center;gap:11px;padding:4px 2px 12px">' +
+                '<div style="width:46px;height:46px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;font-size:1.2rem">' + (sessionRole === 'admin' ? '🛡️' : '👷') + '</div>' +
+                '<div><div style="font-weight:900;font-size:.95rem">' + esc(sessionUser || '—') + '</div>' +
+                '<div style="font-size:.75rem;color:var(--text-muted);font-weight:700">' + proStaffRoleName(sessionRole) +
+                    (me && me.email ? ' · ' + esc(me.email) : '') + '</div></div>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+                '<button class="btn btn-primary" style="padding:11px 16px;font-size:.83rem" ' + pAct("openPassModal", [], "click") + '>🔑 تغيير كلمة المرور</button>' +
+                '<button class="btn btn-outline" style="padding:11px 16px;font-size:.83rem" ' + pAct("proSelfResetPass", [], "click") + '>📧 رابط تعيين على إيميلي</button>' +
+                (typeof proCloseAdminLogout === 'function' ? '<button class="btn btn-outline" style="padding:11px 16px;font-size:.83rem" ' + pAct("proCloseAdminLogout", [], "click") + '>🚪 تسجيل الخروج</button>' : '') +
+            '</div>' +
+            '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:10px;line-height:1.9">' +
+                '«تغيير كلمة المرور» يحتاج كلمتك الحالية (يتم التحقق منها على السحابة).<br>' +
+                '«رابط تعيين» يرسل رسالة على بريدك — مناسب لو نسيت كلمتك وأنت داخل.' +
+            '</div>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>🔒 قفل الكاونتر</h3></div>' +
+            '<div style="font-size:.8rem;font-weight:700;line-height:1.9;margin-bottom:11px">' +
+                'تقفل الشاشة فورًا لو سبت الكاشير — ما حدش يقدر يبيع أو يعدّل قبل ما تدخل كلمة مرورك.</div>' +
+            '<button class="btn btn-primary" style="padding:12px 18px;font-size:.86rem" ' + pAct("proLockCounterNow", [], "click") + '>🔒 اقفل الشاشة دلوقتي</button>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>⛔ الحسابات الموقوفة (' + suspended.length + ')</h3></div>' +
+            (suspended.length
+                ? suspended.map(u => '<div style="display:flex;align-items:center;gap:9px;padding:8px 2px;border-bottom:1px solid var(--border)">' +
+                    '<span style="font-size:.95rem">🚫</span><div style="flex:1"><div style="font-weight:800;font-size:.84rem">' + esc(u.display_name || u.username) + '</div>' +
+                    '<div style="font-size:.7rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) + '</div></div>' +
+                    '<button class="btn btn-outline" style="padding:6px 11px;font-size:.74rem" ' + pAct("proStaffToggleActive", [('' + u.id + ''), true], "click") + '>🔓 تفعيل</button></div>').join('')
+                : '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.83rem">لا حسابات موقوفة ✅</div>') +
+            '<button class="btn btn-outline" style="margin-top:10px;padding:10px 14px;font-size:.8rem" ' + pAct("proAdminGo", ["workers"], "click") + '>👷 إدارة الفريق</button>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>ℹ️ كيف نحمي الحسابات</h3></div>' +
+            '<div style="font-size:.79rem;font-weight:700;line-height:2">' +
+                '• لا تُخزَّن كلمات المرور في الصفحة ولا في قاعدة البيانات — Supabase Auth وحدها تتحقق منها.<br>' +
+                '• لا مدير (ولا أنت) يستطيع رؤية كلمة مرور أحد — فقط إرسال رابط تعيين.<br>' +
+                '• الحساب الموقوف: تُلغى صلاحياته على مستوى القاعدة (RLS) لا في المتصفح فقط.<br>' +
+                '• كل تغيير دور أو إيقاف يُكتب في audit_log باسم من قام به.' +
+            '</div>' +
+        '</div>';
+}
+
+// ── الإجراءات ───────────────────────────────────────────────────────────
+function proStaffUpdateLocal(id, patch) {
+    if (!proStaffCache) return;
+    proStaffCache.forEach(u => { if (u.id === id) Object.assign(u, patch); });
+    if (proCustomersCache) proCustomersCache.forEach(u => { if (u.id === id) Object.assign(u, patch); });
+}
+
+/** رسالة خطأ مفهومة لإدارة الحسابات (fetch/شبكة/صلاحية) */
+function proStaffErrMsg(e) {
+    const m = String((e && e.message) || e || '');
+    if (/Failed to fetch|NetworkError|network|ERR_/i.test(m)) return '📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني';
+    if (/42501|يتطلب|ممنوع|مدير/i.test(m)) return '⛔ ' + m;
+    return '❌ ' + (m || 'خطأ غير متوقع');
+}
+
+async function proStaffSetRole(id, role) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ تغيير الأدوار');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إدارة الحسابات تحتاج اتصالًا بالسحابة');
+    const label = { admin: 'مدير', worker: 'عامل', customer: 'عميل' }[role] || role;
+    if (role === 'customer' && !confirm('إخراج «' + ((u && (u.display_name || u.username)) || 'الحساب') + '» من الفريق وجعله عميلًا؟')) return;
+    if (role === 'admin' && !confirm('ترقية «' + ((u && (u.display_name || u.username)) || 'الحساب') + '» إلى مدير؟\nالمدير يرى كل شيء ويستطيع إيقاف أي حساب.')) return;
+    try {
+        const { error } = await sb.rpc('admin_set_profile', { p_id: id, p_role: role, p_active: null });
+        if (error) return toast(proStaffErrMsg(error), 5000);
+        proStaffUpdateLocal(id, { role: role });
+        logAction('تغيير دور حساب', (u ? u.username : id) + ' → ' + label);
+        toast('✅ صار الدور: ' + label);
+        proLoadStaff(true).then(proStaffRenderIfNeeded);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+async function proStaffToggleActive(id, makeActive) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ إيقاف/تفعيل الحسابات');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إدارة الحسابات تحتاج اتصالًا بالسحابة');
+    const who = (u && (u.display_name || u.username)) || 'الحساب';
+    if (!makeActive && !confirm('إيقاف «' + who + '»؟\nمش هيقدر يدخل ولا يبيع ولا يعدّل أي حاجة لحد ما تفعّله تاني.')) return;
+    try {
+        const { error } = await sb.rpc('admin_set_profile', { p_id: id, p_role: null, p_active: !!makeActive });
+        if (error) return toast(proStaffErrMsg(error), 5000);
+        proStaffUpdateLocal(id, { active: !!makeActive });
+        logAction(makeActive ? 'تفعيل حساب' : 'إيقاف حساب', u ? u.username : id);
+        toast(makeActive ? '✅ تم تفعيل الحساب' : '⛔ تم إيقاف الحساب');
+        proLoadStaff(true).then(proStaffRenderIfNeeded);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+function proStaffResetPass(id) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا تُرسل رسائل');
+    if (!u || !u.email) return toast('⚠️ إيميل هذا الحساب غير متاح — طبّق ترحيل 20261226120000 على القاعدة أولًا', 6000);
+    return proSendResetLink(u.email, u.display_name || u.username);
+}
+
+/** يرسل رابط تعيين كلمة مرور — نفس المسار للعامل ولنفسك. لا نرى كلمة المرور ولا نُخزّنها. */
+async function proSendResetLink(email, who) {
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إرسال الروابط يحتاج اتصالًا بالسحابة');
+    const redirectTo = location.origin + location.pathname;
+    try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirectTo });
+        if (error) {
+            const m = error.message || '';
+            if (/rate limit|Too many/i.test(m)) return toast('⏳ طلبات كثيرة — استنى دقيقة وحاول تاني', 5000);
+            if (/Failed to fetch|Network/i.test(m)) return toast('📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني', 5000);
+            return toast('❌ ' + (m || 'تعذّر إرسال الرابط'));
+        }
+        logAction('إرسال رابط تعيين كلمة مرور', who + ' · ' + email);
+        toast('📧 بعتنا رابط تعيين كلمة المرور على ' + email + ' — يفتحه ويختار كلمة جديدة', 6000);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+function proSelfResetPass() {
+    if (typeof cloudReady !== 'function' || !cloudReady() || !sb) return toast('⚠️ يحتاج اتصالًا بالسحابة');
+    sb.auth.getUser().then(({ data }) => {
+        const email = data && data.user ? data.user.email : '';
+        if (!email) return toast('❌ تعذّر قراءة إيميل حسابك — أعد تسجيل الدخول');
+        proSendResetLink(email, sessionUser || email);
+    }).catch(() => toast('❌ تعذّر قراءة إيميل حسابك'));
+}
+
+function proStaffSearch(q) {
+    proStaffQuery = String(q || '');
+    proStaffRenderIfNeeded();
+}
+
+/** قفل شاشة الكاونتر من داخل اللوحة (كان متاحًا من قائمة الهامبرجر فقط) */
+function proLockCounterNow() {
+    try {
+        if (typeof quickLock === 'function') { quickLock(); return; }
+    } catch (e) {}
+    toast('⚠️ القفل غير متاح على هذا الجهاز');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

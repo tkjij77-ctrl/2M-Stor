@@ -53,10 +53,72 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
     function cloudReady() { return !!(cloudCfg && cloudCfg.on && cloudCfg.url && cloudCfg.key && sb); }
     function initCloudClient() {
       if (cloudCfg && cloudCfg.on && cloudCfg.url && cloudCfg.key && window.supabase) {
-        try { sb = window.supabase.createClient(cloudCfg.url, cloudCfg.key); return true; } catch (e) {}
+        try {
+          sb = window.supabase.createClient(cloudCfg.url, cloudCfg.key);
+          cloudBindRecoveryListener();
+          return true;
+        } catch (e) {}
       }
       sb = null;
       return false;
+    }
+
+    // 🔑 B2 (2026-12-26): من يفتح رابط «تعيين كلمة المرور» من الإيميل يعود للموقع
+    // بجلسة استعادة؛ نعرض له شاشة يكتب فيها الكلمة الجديدة ثم نُخرجه ليُسجّل بها.
+    let cloudRecoveryBound = false;
+    function cloudBindRecoveryListener() {
+      if (cloudRecoveryBound || !sb || !sb.auth || typeof sb.auth.onAuthStateChange !== 'function') return;
+      cloudRecoveryBound = true;
+      try {
+        sb.auth.onAuthStateChange((event, session) => {
+          if (event === 'PASSWORD_RECOVERY') cloudShowRecovery();
+        });
+      } catch (e) {}
+    }
+
+    function cloudShowRecovery() {
+      try { showLogin(); } catch (e) {}
+      const inner = document.getElementById('loginInner');
+      if (!inner) return;
+      inner.innerHTML =
+        '<div class="login-ok" id="loginOk" style="display:none"></div>' +
+        '<div class="login-error" id="loginError" style="display:none"></div>' +
+        '<p style="font-weight:900;font-size:.95rem;margin:2px 0 10px">🔑 تعيين كلمة مرور جديدة</p>' +
+        '<div class="form-group"><label>كلمة المرور الجديدة (6+ أحرف)</label>' +
+          '<input type="password" id="rec-pass1" placeholder="••••••" autocomplete="new-password" style="direction:ltr;text-align:left"></div>' +
+        '<div class="form-group"><label>تأكيد الكلمة</label>' +
+          '<input type="password" id="rec-pass2" placeholder="••••••" autocomplete="new-password" style="direction:ltr;text-align:left"></div>' +
+        '<button class="btn btn-primary" id="btnCloudRecover" style="width:100%" ' + pAct("cloudSaveRecoveredPassword", [], "click") + '>💾 حفظ الكلمة الجديدة</button>' +
+        '<p style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:12px;line-height:1.8">' +
+          'بعد الحفظ ستُخرَج من الحساب — ادخل بكلمتك الجديدة. لا أحد يعرفها غيرك.</p>';
+    }
+
+    async function cloudSaveRecoveredPassword() {
+      const p1 = document.getElementById('rec-pass1'), p2 = document.getElementById('rec-pass2');
+      const a = p1 ? p1.value : '', b = p2 ? p2.value : '';
+      if (a.length < 6) return loginErr('🔑 كلمة المرور 6 أحرف على الأقل');
+      if (a !== b) return loginErr('❌ تأكيد كلمة المرور غير مطابق');
+      if (!sb) return loginErr('⚠️ الاتصال بالسحابة مش جاهز');
+      const btn = document.getElementById('btnCloudRecover');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري الحفظ...'; }
+      try {
+        const { error } = await sb.auth.updateUser({ password: a });
+        if (error) {
+          const m = error.message || '';
+          if (/expired|invalid|session/i.test(m)) return loginErr('⌛ الرابط انتهت صلاحيته أو استُخدم — اطلب رابطًا جديدًا من شاشة الدخول');
+          if (/should be|weak|at least/i.test(m)) return loginErr('🔑 كلمة المرور ضعيفة — استخدم 6 أحرف على الأقل');
+          return loginErr('❌ ' + m);
+        }
+        try { await sb.auth.signOut(); } catch (e) {}
+        cloudProfile = null;
+        try { renderLogin(); } catch (e) {}
+        loginOk('✅ تم تعيين كلمة مرورك — ادخل بيها الآن');
+      } catch (e) {
+        loginErr('❌ ' + ((e && e.message) ? e.message : 'حاول تاني'));
+      } finally {
+        const b3 = document.getElementById('btnCloudRecover');
+        if (b3) { b3.disabled = false; b3.textContent = '💾 حفظ الكلمة الجديدة'; }
+      }
     }
     function genLid() { return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
     function ensureLids() {
@@ -782,6 +844,17 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
       if (!session) return;
       setCloudStatus('connect'); // مربوط بالسحابة فوراً — مش أوفلاين
       cloudProfile = await fetchCloudProfile(session.user.id);
+      // 🚫 B2 (2026-12-26): الحساب الموقوف لا يدخل — نُخرجه فورًا قبل أي سحب بيانات.
+      //    (والقاعدة ترفضه أيضًا: my_role() تُرجع null للحساب الموقوف ⇒ كل RLS تُغلَق)
+      if (cloudProfile && cloudProfile.active === false) {
+        cloudProfile = null;
+        try { await sb.auth.signOut(); } catch (e) {}
+        setCloudStatus('on');
+        showLanding();
+        showLogin();
+        loginErr('🚫 هذا الحساب موقوف — كلّم مدير المتجر لتفعيله');
+        return;
+      }
       if (!cloudProfile) cloudProfile = { id: session.user.id, username: session.user.email, display_name: session.user.email, role: 'customer' };
       sessionUser = cloudProfile.username;
       sessionRole = cloudProfile.role || 'customer';
@@ -834,6 +907,36 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
         if (btn) { btn.disabled = false; btn.textContent = '🔓 تسجيل الدخول'; }
       }
     }
+    /** 🔑 B2: استعادة كلمة المرور بالإيميل — لا أحد يرى الكلمة، لا المدير ولا السيرفر.
+     *  Supabase يرسل رابطًا؛ من يفتحه يعيّن كلمة جديدة بنفسه. */
+    async function cloudDoForgotPassword() {
+      hideLoginNote();
+      const email = (document.getElementById('cl-email').value || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return loginErr('✍️ اكتب إيميلك في خانة «الإيميل» الأول، وبعدها اضغط «نسيت كلمة المرور»');
+      }
+      if (!sb && !initCloudClient()) return loginErr('⚠️ الاتصال بالسحابة مش جاهز — اتأكد من الإنترنت وحاول تاني');
+      const btn = document.getElementById('btnCloudForgot');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري الإرسال...'; }
+      try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, {
+          redirectTo: location.origin + location.pathname
+        });
+        if (error) {
+          const m = error.message || '';
+          if (/rate limit|Too many/i.test(m)) return loginErr('⏳ طلبات كثيرة — استنى دقيقة وحاول تاني');
+          if (/Failed to fetch|Network/i.test(m)) return loginErr('📡 مشكلة في الاتصال — راجع الإنترنت وحاول تاني');
+          return loginErr('❌ ' + m);
+        }
+        loginOk('📧 لو الإيميل ده مسجّل عندنا، هيوصلك رابط تعيين كلمة المرور خلال دقيقة — افتحه واختار كلمة جديدة. راجع أيضًا مجلد «الرسائل غير المرغوبة».');
+      } catch (e) {
+        loginErr('❌ ' + ((e && e.message) ? e.message : 'حاول تاني'));
+      } finally {
+        const b2 = document.getElementById('btnCloudForgot');
+        if (b2) { b2.disabled = false; b2.textContent = '🔑 نسيت كلمة المرور؟ ابعتلي رابط تعيين'; }
+      }
+    }
+
     async function cloudDoRegister() {
       hideLoginNote();
       const username = (document.getElementById('reg-username').value || '').trim();
@@ -922,7 +1025,8 @@ function vChangeUserRole(id, role) { return changeUserRole(id, role); }
           '<div class="form-group"><label>الإيميل</label><input type="email" id="cl-email" placeholder="you@example.com" autocomplete="email" inputmode="email" style="direction:ltr;text-align:left" ' + pAct("cloudLoginField", [], "input keydown") + '></div>' +
           '<div class="form-group"><label>كلمة المرور</label><input type="password" id="cl-pass" placeholder="••••••" autocomplete="current-password" ' + pAct("cloudLoginField", [], "input keydown") + '></div>' +
           '<button class="btn btn-primary" id="btnCloudLogin" style="width:100%" ' + pAct("cloudDoLogin", [], "click") + '>🔓 تسجيل الدخول</button>' +
-          '<button class="btn btn-ghost" style="width:100%;margin-top:8px" ' + pAct("hideLogin", [], "click") + '>🛍️ تصفّح المتجر بدون حساب</button>' +
+          '<button class="btn btn-ghost" style="width:100%;margin-top:8px;font-size:.82rem" ' + pAct("cloudDoForgotPassword", [], "click") + ' id="btnCloudForgot">🔑 نسيت كلمة المرور؟ ابعتلي رابط تعيين</button>' +
+          '<button class="btn btn-ghost" style="width:100%;margin-top:4px" ' + pAct("hideLogin", [], "click") + '>🛍️ تصفّح المتجر بدون حساب</button>' +
         '</div>' +
         '<div id="paneRegister" style="display:none">' +
           '<div class="form-group"><label>اسم المستخدم (بيظهر للناس)</label><input type="text" id="reg-username" placeholder="اسم المستخدم" style="direction:ltr;text-align:left" ' + pAct("hideLoginNote", [], "input") + '></div>' +

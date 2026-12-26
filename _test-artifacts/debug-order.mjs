@@ -1,0 +1,41 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+const seed=JSON.parse(fs.readFileSync('lib/db/seed.json','utf8').replace(/^\uFEFF/,''));
+const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1440,height:1100},locale:'ar-EG'}); const p=await ctx.newPage();
+p.on('console',m=>{ if(m.type()==='error') console.log('CONSOLE-ERR:',m.text().slice(0,160)); });
+p.on('pageerror',e=>console.log('PAGEERR:',String(e).slice(0,200)));
+await p.goto('http://localhost:8080/',{waitUntil:'domcontentloaded'}); await p.waitForTimeout(2200);
+await p.evaluate((seed)=>{
+  db.length=0; seed.forEach((c,ci)=>db.push({cid:ci+1,lid:'C'+(ci+1),name:c.name,items:c.items.map((it,ii)=>({cid:1000+ci*100+ii,lid:'I'+ci+'_'+ii,n:it.n,p:it.p,pn:25,q:45,qs:30,min:5}))}));
+  Object.assign(settings,{store:'متجر آل السيد',phone:'01012345678',address:'المنصورة',open:'1',couponCode:'2M10',couponPct:10});
+  saveSettings(); renderAll();},seed);
+await p.waitForTimeout(900);
+// add 2
+await p.locator('.cart-add').nth(0).click({force:true}); await p.waitForTimeout(300);
+await p.locator('.cart-add').nth(1).click({force:true}); await p.waitForTimeout(400);
+console.log('invoiceCart =', await p.evaluate(()=>JSON.stringify(invoiceCart)));
+await p.evaluate(()=>{try{openCart()}catch(e){console.log('openCart err',e)}}); await p.waitForTimeout(800);
+console.log('overlay open?', await p.evaluate(()=>document.getElementById('cartOverlay').classList.contains('open')));
+console.log('cartBody text:', (await p.evaluate(()=>document.getElementById('cartBody')?.innerText||'')).replace(/\s+/g,' ').slice(0,300));
+await p.locator('#cartOverlay').screenshot({path:'_test-artifacts/20-cart-overlay.png'}).catch(()=>{});
+await p.evaluate(()=>{try{closeCart()}catch(e){}});
+await p.evaluate(()=>{try{proOpenCheckout()}catch(e){}}); await p.waitForTimeout(1200);
+await p.locator('input:visible[placeholder*="أحمد السيد"]').first().fill('أحمد محمد');
+await p.locator('input:visible[placeholder="01012345678"]').first().fill('01098765432');
+await p.locator('select:visible').first().selectOption({index:2}).catch(()=>{});
+const ar=p.locator('input:visible[placeholder*="المشاية"]'); if(await ar.count()) await ar.fill('المشاية');
+await p.locator('textarea:visible').first().fill('شارع الجمهورية عمارة 12');
+await p.waitForTimeout(500);
+console.log('form =', await p.evaluate(()=>JSON.stringify(proCheckoutForm)));
+console.log('validate =', await p.evaluate(()=>{try{return String(proValidateCheckout()||'OK')}catch(e){return 'ERR '+e}}));
+// اختر الدفع عند الاستلام والاستلام من المحل
+await p.evaluate(()=>{try{proCheckoutPick('fulfillment','delivery');proCheckoutPick('payment','cod')}catch(e){console.log(e)}});
+await p.waitForTimeout(600);
+await p.locator('[data-act="proSubmitOrder"]:visible').first().click({force:true});
+await p.waitForTimeout(3000);
+console.log('toasts:', await p.evaluate(()=>[...document.querySelectorAll('.toast, .toast-box, #toast')].map(e=>e.innerText).join(' | ').slice(0,300)));
+console.log('invoices:', await p.evaluate(()=>JSON.stringify((window.invoices||invoices||[]).map(i=>({no:i.no,total:i.total,token:i.token,status:i.status})))));
+console.log('ls keys:', await p.evaluate(()=>Object.keys(localStorage).join(',')));
+console.log('body has token link:', await p.evaluate(()=>document.body.innerHTML.includes('?order=')));
+await p.screenshot({path:'_test-artifacts/21-order-result.png',fullPage:false});
+await b.close();

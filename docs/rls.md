@@ -2,7 +2,7 @@
 
 > هذا الملف **مُتحقَّق آليًا**: `node scripts/verify-schema-drift.js --repo`
 > يفشل إن تغيّر عدد الجداول أو السياسات هنا ولم يُحدَّث الملف.
-> آخر تحديث: 26 أكتوبر 2026 — بعد إشعارات تيليجرام (`telegram_config` · `telegram_admins`).
+> آخر تحديث: 26 ديسمبر 2026 — بعد ترحيل إدارة العاملين `20261226120000` (`profiles.active` · `admin_set_profile` · `admin_profiles_with_email` · حارس الصلاحيات).
 
 ## الأرقام الحقيقية (من ملفات الترحيل لا من الذاكرة)
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | جداول في `public` | **14** | الترحيلات كلها (7 أساس + `login_attempts` + `client_errors` + `banners` + `order_chat_links` + `telegram_config` + `telegram_admins` + `telegram_inbox`) |
 | سياسات RLS | **28** | الترحيلات كلها بالترتيب (منها 3 لـ`client_errors` و2 لـ`banners`) |
-| دوال | **40** | منها 4 مساعدة أمنية · 4 دوال قفل دخول · `public_settings` للزائر · `client_errors_purge` · `place_store_order` · `get_order_by_token` · 8 دوال تيليجرام (`tg_*` · `admin_set_order_status`) · **`upsert_item` · `archive_all_items` (SEC-2)** |
-| مشغّلات (Triggers) | 10 | منها حارس تصعيد الدور · `trg_banners_touch` · `trg_invoices_telegram` |
+| دوال | **43** | منها 4 مساعدة أمنية · 4 دوال قفل دخول · `public_settings` للزائر · `client_errors_purge` · `place_store_order` · `get_order_by_token` · 8 دوال تيليجرام (`tg_*` · `admin_set_order_status`) · **`upsert_item` · `archive_all_items` (SEC-2)** · **`admin_set_profile` · `admin_profiles_with_email` · `guard_profile_privileges` (B2)** |
+| مشغّلات (Triggers) | 11 | منها حارس تصعيد الدور · **`trg_profiles_guard_privileges` (B2: لا أحد يفعّل نفسه)** · `trg_banners_touch` · `trg_invoices_telegram` |
 | فهارس | 22 | منها فهرسان نصيان عربيان · 3 لجدول محاولات الدخول · فهرس زمني لأخطاء المستخدمين · 4 لطلبات الأونلاين والبنرات |
 
 > **الأرقام في هذا الجدول مُفحوصة آليًا صفًّا صفًّا** (`verify-schema-drift.js --repo`): لا يكفي
@@ -20,6 +20,22 @@
 
 **الجداول الأربعة عشر:** `profiles` · `categories` · `items` · `invoices` · `invoice_items` · `settings` · `audit_log` · `login_attempts` · `client_errors` · `banners` · `order_chat_links` · `telegram_config` · `telegram_admins` · `telegram_inbox`
 — كلها عليها `enable row level security` (يُفحَص آليًا).
+
+### `profiles.active` — «قفل الكونت» (B2 · 2026-12-26)
+
+`active = false` يعني حسابًا موقوفًا. التنفيذ على مستوى القاعدة لا المتصفح:
+
+| الطبقة | السلوك |
+|---|---|
+| `my_role()` | ترجع `null` للحساب الموقوف ⇒ **كل** سياسات RLS تُغلَق تلقائيًا (لوحة · مخزون · فواتير · إعدادات) |
+| `login_gate()` | ترفض الدخول بـ`scope = 'disabled'` قبل أي محاولة (بالإيميل أو اسم المستخدم) |
+| العميل | `onCloudSession` يطرده ويقول «حسابك موقوف» |
+| من يغيّرها؟ | `admin_set_profile()` فقط (مدير + `audit_log` + منع إيقاف آخر مدير نشط) |
+| العامل نفسه | `guard_profile_privileges` يرفض أن يفعّل نفسه أو يغيّر دوره |
+
+**كلمة المرور لا يراها أحد** — لا المدير ولا `service_role` ولا Edge Function:
+المدير يرسل رابطًا (`admin_profiles_with_email` يعطيه الإيميلات، و`resetPasswordForEmail` يرسل)،
+والعامل يفتح الرابط (`PASSWORD_RECOVERY`) ويعيّن كلمته بنفسه.
 
 ### `login_attempts` — الاستثناء الوحيد: RLS مُفعَّل **وبلا سياسات عن قصد**
 
