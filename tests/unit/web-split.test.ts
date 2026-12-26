@@ -27,10 +27,16 @@ const ORDER = ["actions", "core", "views", "ui", "ops", "admin", "lock", "cloud"
 /** الملفات التي لا تدخل في هذا الفحص (مكتبات محلية أو خارجية مثل SDK تيليجرام) */
 const VENDOR = /^(vendor\/|https?:)/;
 
+/**
+ * 🚨 2026-12-26: صار كل <script> يحمل بصمة نسخة (`?v=...`) لكسر كاش الـservice
+ * worker القديم. نجرّد البصمة هنا كي يبقى الفحص عن «أي ملف وبأي ترتيب» لا عن
+ * شكل الرابط، ونفحص البصمة نفسها في اختبار مستقل أدناه.
+ */
 function scriptSources(): string[] {
   return [...html.matchAll(/<script\s+src="([^"]+)"><\/script>/g)]
     .map((m) => m[1])
-    .filter((s) => !VENDOR.test(s));
+    .filter((s) => !VENDOR.test(s))
+    .map((s) => s.split("?")[0]);
 }
 
 describe("T5.1 — تفكيك الكود إلى web/*.js", () => {
@@ -42,6 +48,19 @@ describe("T5.1 — تفكيك الكود إلى web/*.js", () => {
     const srcs = scriptSources();
     expect(srcs[0]).toBe("web/actions.js");
     expect(srcs.filter((s) => s === "web/actions.js")).toHaveLength(1);
+  });
+
+  it("كل ملفات التطبيق تحمل بصمة نسخة واحدة (لكسر كاش الـservice worker)", () => {
+    // 🚨 درس 2026-12-26: ملفات web/*.js كانت تُخدم من الكاش القديم للأبد لأن
+    // الـservice worker يقرأها cache-first باسم كاش ثابت. البصمة في الرابط
+    // تضمن أن المتصفح يطلب ملفًا جديدًا فورًا حتى مع وجود كاش قديم.
+    const stamped = [...html.matchAll(/<script\s+src="(web\/[^"]+\?v=([^"]+))"><\/script>/g)];
+    const versions = new Set(stamped.map((m) => m[2]));
+    expect(stamped.length).toBe(ORDER.length);
+    expect(versions.size).toBe(1);
+    // ونفس البصمة على ورقة أنماط المتجر
+    const css = html.match(/<link\s+rel="stylesheet"\s+href="web\/pro\.css\?v=([^"]+)">/);
+    expect(css?.[1]).toBe([...versions][0]);
   });
 
   it("T7.4: سقف المعالجات المضمّنة في index.html لا يزيد", () => {
