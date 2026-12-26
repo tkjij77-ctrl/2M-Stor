@@ -58,15 +58,22 @@ jobs:
           if [ -n "$MISSING" ]; then echo "::error::ملفات ناقصة أو معطوبة:$MISSING — التطبيق لن يعمل"; exit 1; fi
           echo "✅ كل ملفات web/ السبعة موجودة"
 
-      - name: فحص الباك اند (قراءة بسيطة بمفتاح anon)
+      - name: فحص الباك اند (قراءة الكتالوج بمفتاح anon كما يقرأه الزائر)
         run: |
           set -euo pipefail
-          RES=$(curl -sS -o /tmp/rpc.json -w '%{http_code}' --max-time 20 \
-            "$SUPABASE_URL/rest/v1/items?select=id&limit=1" \
+          # ⚠️ 2026-12-26: كان هذا الفحص يقرأ الجدول الخام `items` فيردّ 401 دائمًا
+          # (anon بلا صلاحية SELECT على الجدول — وهذا صحيح ومقصود: الزبون يقرأ
+          # عبر العرض المحمي `items_public`). فكان المراقب «أحمر» كذبًا كل ٣٠ دقيقة.
+          # الصواب: نفحص نفس المسار الذي يقرأه المتجر فعلًا.
+          RES=$(curl -sS -o /tmp/items.json -w '%{http_code}' --max-time 20 \
+            "$SUPABASE_URL/rest/v1/items_public?select=id&limit=1" \
             -H "apikey: $SUPABASE_ANON" -H "Authorization: Bearer $SUPABASE_ANON")
-          echo "الباك اند: HTTP $RES"
-          [ "$RES" = "200" ] || { echo "::error::الباك اند لا يستجيب للقراءة (HTTP $RES) — المتجر لن يعرض منتجات"; cat /tmp/rpc.json | head -c 300; exit 1; }
-          head -c 200 /tmp/rpc.json; echo
+          echo "الكتالوج: HTTP $RES"
+          [ "$RES" = "200" ] || { echo "::error::الكتالوج لا يستجيب للقراءة (HTTP $RES) — المتجر لن يعرض منتجات"; head -c 300 /tmp/items.json; exit 1; }
+          # 200 وحدها لا تكفي: قد تكون مصفوفة فارغة ⇒ واجهة المتجر بيضاء
+          python3 -c 'import json,sys; d=json.load(open("/tmp/items.json")); sys.exit(0 if isinstance(d,list) and len(d)>0 else 1)' \
+            || { echo "::error::الكتالوج يرد 200 لكنه فارغ — المتجر سيظهر بلا منتجات"; exit 1; }
+          echo "✅ الكتالوج يرد منتجات: $(head -c 120 /tmp/items.json)"
 
       - name: فحص المسارات التي يستخدمها الزائر فعلًا (RPC)
         run: |
