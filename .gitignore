@@ -21,3 +21,7 @@ __pycache__/
 
 # مخرجات حزمة النشر (تُبنى في الـworkflow — لا تُرفع)
 _site/
+
+# 🔎 مخرجات أداة graphify (مولّدة — لا تُرفع)
+graphify-out/
+.graphifyignore
