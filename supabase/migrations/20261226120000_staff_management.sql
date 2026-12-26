@@ -79,7 +79,9 @@ begin
     return new;
   end if;
 
-  if auth.role() = 'service_role' then
+  -- مسار إداري موثوق: service_role أو SQL مباشر (بلا JWT ⇒ auth.uid() فارغ).
+  -- RLS على profiles تحمي هذا المسار أصلًا: لا كتابة إلا لمدير.
+  if auth.role() = 'service_role' or auth.uid() is null then
     return new;
   end if;
 

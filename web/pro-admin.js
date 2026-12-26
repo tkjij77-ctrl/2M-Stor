@@ -154,6 +154,8 @@ function proAdminNavItems() {
         // 🆕 B2 (2026-12-26): شاشتان كانتا ناقصتين فعلًا
         { v: 'workers', ic: '👷', l: 'العاملون' },
         { v: 'security', ic: '🔒', l: 'الأمان والحساب' },
+        // 🏷️ A1 (2026-12-26): أكواد الخصم جدول حقيقي بدل كوبون واحد في الإعدادات
+        { v: 'coupons', ic: '🏷️', l: 'أكواد الخصم' },
         { v: 'settings', ic: '⚙️', l: 'إعدادات المتجر' }
     ];
 }
@@ -285,6 +287,7 @@ function proAdminRender() {
         customers: ['👥 العملاء والصلاحيات', 'الأدوار وما يستطيعه كل دور'],
         workers: ['👷 العاملون', 'من يدخل النظام · إيقاف · استعادة كلمة المرور'],
         security: ['🔒 الأمان والحساب', 'كلمة مرورك · قفل الكاونتر · الحسابات الموقوفة'],
+        coupons: ['🏷️ أكواد الخصم', 'كود بنسبة أو مبلغ · حد استخدام · تاريخ انتهاء'],
         settings: ['⚙️ إعدادات المتجر', 'الهوية والدفع والشحن']
     };
     const t = titles[proAdminState.view] || titles.overview;
@@ -308,6 +311,7 @@ function proAdminRender() {
         case 'customers': html += proViewCustomers(); break;
         case 'workers': html += proViewWorkers(); break;
         case 'security': html += proViewSecurity(); break;
+        case 'coupons': html += proViewCoupons(); break;
         case 'settings': html += proViewSettings(); break;
         default: html += proViewOverview();
     }
@@ -315,6 +319,7 @@ function proAdminRender() {
     if (proAdminState.view === 'customers') proLoadCustomers();
     if (proAdminState.view === 'workers') proLoadStaff();
     if (proAdminState.view === 'security') proLoadStaff();
+    if (proAdminState.view === 'coupons') proLoadCoupons();
     if (proAdminState.view === 'banners') proLoadBanners().then(() => {
         const c = document.getElementById('proAdminContent');
         if (c && proAdminState.view === 'banners') c.innerHTML = (proPreview ? '' : '') + proViewBanners();
@@ -1656,13 +1661,14 @@ function proStaffUpdateLocal(id, patch) {
     if (proCustomersCache) proCustomersCache.forEach(u => { if (u.id === id) Object.assign(u, patch); });
 }
 
-/** رسالة خطأ مفهومة لإدارة الحسابات (fetch/شبكة/صلاحية) */
-function proStaffErrMsg(e) {
+/** رسالة خطأ مفهومة لأي عملية إدارية (شبكة · صلاحية · غير ذلك) */
+function proFriendlyErr(e) {
     const m = String((e && e.message) || e || '');
-    if (/Failed to fetch|NetworkError|network|ERR_/i.test(m)) return '📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني';
+    if (/Failed to fetch|NetworkError|network|TypeError|ERR_/i.test(m)) return '📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني';
     if (/42501|يتطلب|ممنوع|مدير/i.test(m)) return '⛔ ' + m;
     return '❌ ' + (m || 'خطأ غير متوقع');
 }
+function proStaffErrMsg(e) { return proFriendlyErr(e); }
 
 async function proStaffSetRole(id, role) {
     const u = (proStaffCache || []).find(x => x.id === id);
@@ -1747,6 +1753,225 @@ function proLockCounterNow() {
         if (typeof quickLock === 'function') { quickLock(); return; }
     } catch (e) {}
     toast('⚠️ القفل غير متاح على هذا الجهاز');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  11-ج) A1 — أكواد الخصم (2026-12-26)
+//
+//  كل كود صار صفًّا في جدول `coupons` بحدوده: نسبة/مبلغ · حد أدنى للطلب ·
+//  حد استخدام كلي · حد لكل عميل · نافذة زمنية · إيقاف فوري.
+//  التحقق النهائي **على السيرفر** داخل place_store_order (coupon_redeem_prepare
+//  يُقفل صف الكود ⇒ طلبان متزامنان لا يتجاوزان الحد).
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proCouponsCache = null;
+let proCouponsLoading = false;
+let proCouponForm = null;   // { id, code, kind, value, min, maxUses, perCustomer, expires, note }
+
+function proCouponKindLabel(k) { return k === 'amount' ? '💵 مبلغ' : '％ نسبة'; }
+
+async function proLoadCoupons(force) {
+    if (proCouponsCache && !force) return proCouponsCache;
+    if (proCouponsLoading) return proCouponsCache;
+    if (proPreview || typeof cloudReady !== 'function' || !cloudReady()) { proCouponsCache = []; return proCouponsCache; }
+    proCouponsLoading = true;
+    try {
+        const { data, error } = await sb.rpc('admin_coupons');
+        if (error) { console.warn('[coupons]', error.message); proCouponsCache = []; }
+        else proCouponsCache = Array.isArray(data) ? data : [];
+    } catch (e) { proCouponsCache = []; }
+    proCouponsLoading = false;
+    if (proAdminState.view === 'coupons') {
+        const c = document.getElementById('proAdminContent');
+        if (c) c.innerHTML = proViewCoupons();
+    }
+    return proCouponsCache;
+}
+
+function proCouponsRender() {
+    if (proAdminState.view !== 'coupons') return;
+    const c = document.getElementById('proAdminContent');
+    if (c) c.innerHTML = proViewCoupons();
+}
+
+function proCouponFormHtml() {
+    const f = proCouponForm;
+    if (!f) return '';
+    const set = (k) => pAct("proCouponSet", [k, pAct.VALUE], "input");
+    const exp = f.expires ? String(f.expires).slice(0, 10) : '';
+    return '<div class="pro-card" style="border:2px solid var(--primary)">' +
+        '<div class="pro-card-head"><h3>' + (f.id ? '✏️ تعديل كود' : '➕ كود خصم جديد') + '</h3></div>' +
+        '<div class="pro-choice-grid">' +
+            '<div class="form-group"><label>الكود (حروف إنجليزية/أرقام)</label>' +
+                '<input type="text" value="' + esc(f.code) + '" placeholder="BACK20" ' + set('code') + ' style="direction:ltr;text-align:left;font-weight:900;letter-spacing:1px"></div>' +
+            '<div class="form-group"><label>نوع الخصم</label>' +
+                '<select ' + pAct("proCouponSet", ["kind", pAct.VALUE], "change") + '>' +
+                    '<option value="percent"' + (f.kind !== 'amount' ? ' selected' : '') + '>نسبة %</option>' +
+                    '<option value="amount"' + (f.kind === 'amount' ? ' selected' : '') + '>مبلغ ثابت (ج.م)</option>' +
+                '</select></div>' +
+        '</div>' +
+        '<div class="pro-choice-grid">' +
+            '<div class="form-group"><label>القيمة (' + (f.kind === 'amount' ? 'ج.م' : '%') + ')</label>' +
+                '<input type="number" value="' + esc(f.value) + '" min="0" step="0.5" ' + set('value') + '></div>' +
+            '<div class="form-group"><label>حد أدنى للطلب (ج.م)</label>' +
+                '<input type="number" value="' + esc(f.min) + '" min="0" step="5" ' + set('min') + '></div>' +
+            '<div class="form-group"><label>حد استخدام كلي</label>' +
+                '<input type="number" value="' + esc(f.maxUses) + '" min="1" placeholder="بلا حد" ' + set('maxUses') + '></div>' +
+            '<div class="form-group"><label>حد لكل عميل (رقم الموبايل)</label>' +
+                '<input type="number" value="' + esc(f.perCustomer) + '" min="1" placeholder="بلا حد" ' + set('perCustomer') + '></div>' +
+            '<div class="form-group"><label>تاريخ الانتهاء</label>' +
+                '<input type="date" value="' + esc(exp) + '" ' + set('expires') + '></div>' +
+        '</div>' +
+        '<div class="form-group"><label>ملاحظة داخلية (اختياري)</label>' +
+            '<input type="text" value="' + esc(f.note || '') + '" placeholder="مثال: حملة العودة للمدارس" ' + set('note') + '></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn btn-primary" style="padding:12px 20px" ' + pAct("proCouponSave", [], "click") + '>💾 حفظ الكود</button>' +
+            '<button class="btn btn-outline" style="padding:12px 20px" ' + pAct("proCouponCancel", [], "click") + '>إلغاء</button>' +
+        '</div>' +
+        '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:9px;line-height:1.8">' +
+            'الحساب على السيرفر: النسبة تُحسب من المجموع الفرعي، والمبلغ لا يتجاوز المجموع. ' +
+            'الحد لكل عميل يُحسب برقم الموبايل المستخدم في الطلب.</div>' +
+    '</div>';
+}
+
+function proViewCoupons() {
+    const list = proCouponsCache || [];
+    const cloudOff = !(typeof cloudReady === 'function' && cloudReady());
+    const activeCodes = list.filter(c => c.active).length;
+    const uses = list.reduce((s, c) => s + (parseInt(c.used_count, 10) || 0), 0);
+    const given = list.reduce((s, c) => s + (parseFloat(c.discount_total) || 0), 0);
+
+    const row = (c) => {
+        const isExpired = c.expires_at && new Date(c.expires_at) < new Date();
+        const exhausted = c.max_uses && c.used_count >= c.max_uses;
+        const dead = !c.active || isExpired || exhausted;
+        const usage = (c.used_count || 0) + (c.max_uses ? ' / ' + c.max_uses : '');
+        const when = c.expires_at ? new Date(c.expires_at).toLocaleDateString('ar-EG') : 'بلا نهاية';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap;' + (dead ? 'opacity:.62' : '') + '">' +
+            '<div style="min-width:104px"><div style="font-weight:900;font-size:.92rem;letter-spacing:1px;direction:ltr;text-align:right">' + esc(c.code) + '</div>' +
+                '<div style="font-size:.7rem;font-weight:800;color:var(--text-muted)">' + proCouponKindLabel(c.kind) + ' ' +
+                    fmt(proNum(c.value)) + (c.kind === 'amount' ? ' ج.م' : '%') + '</div></div>' +
+            '<div style="flex:1;min-width:130px;font-size:.74rem;font-weight:700;color:var(--text-muted);line-height:1.9">' +
+                '📊 استُخدم: <b style="color:var(--text-main)">' + usage + '</b>' +
+                (proNum(c.discount_total) > 0 ? ' · خصومات: ' + fmt(proNum(c.discount_total)) + ' ج' : '') +
+                '<br>⏳ ينتهي: ' + when +
+                (proNum(c.min_subtotal) > 0 ? ' · حد أدنى ' + fmt(proNum(c.min_subtotal)) + ' ج' : '') +
+                (c.max_uses_per_customer ? ' · ' + c.max_uses_per_customer + ' لكل عميل' : '') +
+            '</div>' +
+            (isExpired ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">منتهي</span>' : '') +
+            (exhausted ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">استُنفد</span>' : '') +
+            (!c.active ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">موقوف</span>' : '') +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem" ' + pAct("proCouponEdit", [('' + c.id + '')], "click") + '>✏️</button>' +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem" ' + pAct("proCouponToggle", [('' + c.id + ''), !c.active], "click") + '>' + (c.active ? '⏸️ إيقاف' : '▶️ تفعيل') + '</button>' +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem;color:#c0392b;border-color:#c0392b" ' + pAct("proCouponDelete", [('' + c.id + ''), esc(c.code)], "click") + '>🗑️</button>' +
+        '</div>';
+    };
+
+    return '<div class="pro-kpi-grid" style="grid-template-columns:repeat(3,1fr)">' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">🏷️ الأكواد</div><div class="pro-kpi-val">' + list.length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">✅ النشطة</div><div class="pro-kpi-val">' + activeCodes + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">📊 استخدامات</div><div class="pro-kpi-val">' + uses + '</div></div>' +
+        '</div>' +
+
+        (cloudOff ? '<div class="pro-card"><div style="font-weight:800;font-size:.84rem;color:#7a5200;background:#fff7e6;border:1px solid #f5b62c;padding:11px 13px;border-radius:12px">📡 أكواد الخصم تحتاج اتصالًا بالسحابة — افتح اللوحة من الموقع وأنت متصل.</div></div>' : '') +
+
+        (proCouponForm ? proCouponFormHtml() : '<button class="btn btn-primary" style="padding:12px 20px;margin-bottom:14px" ' + pAct("proCouponNew", [], "click") + '>➕ كود خصم جديد</button>') +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>🏷️ الأكواد (' + list.length + ')</h3></div>' +
+            (list.length ? list.map(row).join('') : '<div style="padding:22px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.85rem">' +
+                (proCouponsLoading ? '⏳ جاري التحميل...' : 'لا أكواد بعد — اضغط «كود خصم جديد»') + '</div>') +
+            (given > 0 ? '<div style="font-size:.74rem;font-weight:800;color:var(--text-muted);margin-top:10px">💸 إجمالي الخصومات الممنوحة: ' + fmt(given) + ' ج.م</div>' : '') +
+        '</div>';
+}
+
+// ── إجراءات الأكواد ─────────────────────────────────────────────────────
+function proCouponNew() {
+    proCouponForm = { id: null, code: '', kind: 'percent', value: '10', min: '0', maxUses: '', perCustomer: '', expires: '', note: '' };
+    proCouponsRender();
+}
+
+function proCouponEdit(id) {
+    const c = (proCouponsCache || []).find(x => String(x.id) === String(id));
+    if (!c) return toast('⚠️ الكود غير موجود');
+    proCouponForm = {
+        id: c.id, code: c.code, kind: c.kind, value: String(c.value),
+        min: String(c.min_subtotal || 0),
+        maxUses: c.max_uses ? String(c.max_uses) : '',
+        perCustomer: c.max_uses_per_customer ? String(c.max_uses_per_customer) : '',
+        expires: c.expires_at ? String(c.expires_at).slice(0, 10) : '',
+        note: c.note || ''
+    };
+    proCouponsRender();
+}
+
+function proCouponCancel() { proCouponForm = null; proCouponsRender(); }
+
+/** تعديل حقل في النموذج — بلا إعادة رسم (حتى لا يفقد المستخدم مؤشر الكتابة) */
+function proCouponSet(k, v) {
+    if (!proCouponForm) return;
+    proCouponForm[k] = v;
+    if (k === 'kind') proCouponsRender();   // الوحيد الذي يغيّر التسميات
+}
+
+async function proCouponSave() {
+    const f = proCouponForm;
+    if (!f) return;
+    if (proPreview) return toast('🔍 وضع المعاينة — لا تُحفظ الأكواد');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 حفظ الأكواد يحتاج اتصالًا بالسحابة');
+
+    const code = String(f.code || '').trim().toUpperCase();
+    const value = parseFloat(f.value);
+    if (!/^[A-Z0-9_-]{3,32}$/.test(code)) return toast('✍️ الكود 3–32 حرفًا إنجليزيًا/أرقامًا (مثل BACK20)', 5000);
+    if (!(value > 0)) return toast('✍️ اكتب قيمة خصم أكبر من صفر');
+    if (f.kind === 'percent' && value > 100) return toast('✍️ النسبة لا تتجاوز 100%');
+
+    try {
+        const { data, error } = await sb.rpc('admin_coupon_upsert', {
+            p_id: f.id || null,
+            p_code: code,
+            p_kind: f.kind === 'amount' ? 'amount' : 'percent',
+            p_value: value,
+            p_min_subtotal: parseFloat(f.min) || 0,
+            p_max_uses: f.maxUses ? parseInt(f.maxUses, 10) : null,
+            p_max_uses_per_customer: f.perCustomer ? parseInt(f.perCustomer, 10) : null,
+            p_expires_at: f.expires ? new Date(f.expires + 'T23:59:59').toISOString() : null,
+            p_note: f.note || null
+        });
+        if (error) return toast(proFriendlyErr(error), 6000);
+        logAction(f.id ? 'تعديل كود خصم' : 'إنشاء كود خصم', code);
+        toast('✅ تم حفظ الكود: ' + code);
+        proCouponForm = null;
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) {
+        toast(proFriendlyErr(e), 5000);
+    }
+}
+
+async function proCouponToggle(id, makeActive) {
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ إيقاف الأكواد');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 إدارة الأكواد تحتاج اتصالًا بالسحابة');
+    try {
+        const { error } = await sb.rpc('admin_coupon_toggle', { p_id: parseInt(id, 10), p_active: !!makeActive });
+        if (error) return toast(proFriendlyErr(error), 5000);
+        toast(makeActive ? '▶️ تم تفعيل الكود' : '⏸️ تم إيقاف الكود');
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) { toast(proFriendlyErr(e), 5000); }
+}
+
+async function proCouponDelete(id, code) {
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحذف شيء');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 إدارة الأكواد تحتاج اتصالًا بالسحابة');
+    if (!confirm('حذف الكود «' + (code || '') + '»؟\nسجل استخداماته سيُحذف معه، والطلبات تبقى كما هي.')) return;
+    try {
+        const { error } = await sb.rpc('admin_coupon_delete', { p_id: parseInt(id, 10) });
+        if (error) return toast(proFriendlyErr(error), 5000);
+        logAction('حذف كود خصم', code || id);
+        toast('🗑️ تم حذف الكود');
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) { toast(proFriendlyErr(e), 5000); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

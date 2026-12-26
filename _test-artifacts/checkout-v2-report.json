@@ -134,6 +134,7 @@
     "shipping": 0,
     "total": 50,
     "couponApplied": false,
+    "couponReason": "",
     "pickup": true
    }
   },
@@ -150,7 +151,7 @@
   "تم إنشاء الطلب_val": {
    "no": 1,
    "total": 45,
-   "token": "MY4A31QNLA3BD5",
+   "token": "MY4B8AAOLI1IRP",
    "fulfillment": "pickup",
    "payment": "cod",
    "address": "",

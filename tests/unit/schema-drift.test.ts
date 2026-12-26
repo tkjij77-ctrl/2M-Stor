@@ -170,9 +170,10 @@ describe("المستودع الحقيقي (T3.7)", () => {
 
   // 🐞 T5.3: تسعة جداول بإضافة client_errors · 🏪 2026-10-25: أحد عشر بإضافة banners وorder_chat_links
   // ✈️ 2026-10-26: ثلاثة عشر بإضافة telegram_config وtelegram_admins (إشعارات البوت)
-  it("أربعة عشر جدولًا وRLS على كلها", () => {
+  // 🏷️ 2026-12-26: ستة عشر بإضافة coupons وcoupon_redemptions (أكواد الخصم A1)
+  it("ستة عشر جدولًا وRLS على كلها", () => {
     expect(Object.keys(inv.tables).sort()).toEqual(
-      ["audit_log", "banners", "categories", "client_errors", "invoice_items", "invoices", "items", "login_attempts", "order_chat_links", "profiles", "settings", "telegram_admins", "telegram_config", "telegram_inbox"]
+      ["audit_log", "banners", "categories", "client_errors", "coupon_redemptions", "coupons", "invoice_items", "invoices", "items", "login_attempts", "order_chat_links", "profiles", "settings", "telegram_admins", "telegram_config", "telegram_inbox"]
     );
     for (const t of Object.keys(inv.tables)) expect(inv.rls.has(t)).toBe(true);
   });

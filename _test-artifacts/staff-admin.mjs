@@ -33,7 +33,7 @@ await p.waitForTimeout(900);
 const nav = await p.evaluate(() => Array.from(document.querySelectorAll('#proAdminNav .pro-admin-link')).map(e => e.innerText.replace(/\s+/g, ' ').trim()));
 ok('قائمة اللوحة تضم «العاملون»', nav.some(t => t.includes('العاملون')), nav);
 ok('قائمة اللوحة تضم «الأمان والحساب»', nav.some(t => t.includes('الأمان والحساب')));
-ok('عدد عناصر القائمة 9 (كان 7)', nav.length === 9, nav.length);
+ok('عدد عناصر القائمة 10 (كان 7)', nav.length === 10, nav.length);
 
 // ── 2) شاشة العاملون ──
 const workers = await p.evaluate(() => {

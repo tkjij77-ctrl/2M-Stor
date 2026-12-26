@@ -84,7 +84,36 @@ function proCloseCheckout() {
     if (el) el.style.display = 'none';
     document.body.style.overflow = '';
 }
-function proCheckoutSet(k, v) { proCheckoutForm[k] = v; proRenderCheckoutTotals(); }
+// 🏷️ A1 (2026-12-26): كود الخصم يُفحص على السيرفر (جدول coupons) لا بقارنة محلية.
+//    نحتفظ بآخر نتيجة (proCouponLive) ليستخدمها الحساب المتزامن، ونسقط بأمان
+//    على الكوبون القديم في الإعدادات لو السحابة لم تردّ بعد.
+let proCouponLive = { code: '', result: null };
+let proCouponTimer = null;
+
+function proCheckoutSet(k, v) {
+    proCheckoutForm[k] = v;
+    if (k === 'coupon') { proCouponQueueCheck(); }
+    else if (k === 'phone' && String(proCheckoutForm.coupon || '').trim()) { proCouponQueueCheck(); }
+    proRenderCheckoutTotals();
+}
+
+function proCouponQueueCheck() {
+    clearTimeout(proCouponTimer);
+    const code = String(proCheckoutForm.coupon || '').trim().toUpperCase();
+    if (!code) { proCouponLive = { code: '', result: null }; return; }
+    proCouponTimer = setTimeout(async () => {
+        if (proPreview || typeof cloudReady !== 'function' || !cloudReady() || typeof sb === 'undefined' || !sb) return;
+        try {
+            const sub = proCheckoutTotals().subtotal;
+            const ph = proCheckoutForm.phone ? proNormalizePhone(proCheckoutForm.phone) : '';
+            const { data, error } = await sb.rpc('coupon_check', { p_code: code, p_subtotal: sub, p_phone: ph || null });
+            if (error) return;                                  // نسقط على القاعدة المحلية
+            if (String(proCheckoutForm.coupon || '').trim().toUpperCase() !== code) return; // تغيّر الحقل
+            proCouponLive = { code: code, result: data };
+            proRenderCheckoutTotals();
+        } catch (e) {}
+    }, 420);
+}
 function proCheckoutPick(k, v) { proCheckoutForm[k] = v; proRenderCheckout(); }
 
 function proCheckoutTotals() {
@@ -93,15 +122,29 @@ function proCheckoutTotals() {
         return it ? { it: it, qty: c.qty, price: itemPrice(it), cat: cat } : null;
     }).filter(Boolean);
     const subtotal = items.reduce((s, x) => s + x.price * x.qty, 0);
-    const cCode = String(settings.couponCode || '').trim().toUpperCase();
-    const cPct = proNum(settings.couponPct);
-    const usedCoupon = !!cCode && cPct > 0 && String(proCheckoutForm.coupon || '').trim().toUpperCase() === cCode;
-    const discount = usedCoupon ? Math.round(subtotal * cPct) / 100 : 0;
+    const typed = String(proCheckoutForm.coupon || '').trim().toUpperCase();
+    // ① نتيجة فحص السيرفر لكود الخصم (المصدر الحقيقي — جدول coupons)
+    const live = proCouponLive.result;
+    let usedCoupon = false, discount = 0, couponReason = '';
+    if (typed && live && live.code === typed) {
+        usedCoupon = !!live.ok;
+        discount = usedCoupon ? proNum(live.discount) : 0;
+        couponReason = usedCoupon ? '' : String(live.reason || '');
+    } else if (typed) {
+        // ② احتياط: الكوبون القديم في الإعدادات (حتى يصل ردّ السحابة)
+        const sCode = String(settings.couponCode || '').trim().toUpperCase();
+        const sPct = proNum(settings.couponPct);
+        usedCoupon = !!sCode && sPct > 0 && typed === sCode;
+        if (usedCoupon) discount = Math.round(subtotal * sPct) / 100;
+        else couponReason = '';
+    }
     const tax = Math.round((subtotal - discount) * proNum(settings.tax)) / 100;
     const freeOver = proNum(settings.freeShip);
     const pickup = proCheckoutForm.fulfillment === 'pickup';
     const shipping = pickup ? 0 : (subtotal <= 0 ? 0 : (freeOver > 0 && subtotal >= freeOver ? 0 : proNum(settings.shipping)));
-    return { items: items, subtotal: subtotal, discount: discount, tax: tax, shipping: shipping, total: subtotal - discount + tax + shipping, couponApplied: usedCoupon, pickup: pickup };
+    return { items: items, subtotal: subtotal, discount: discount, tax: tax, shipping: shipping,
+             total: subtotal - discount + tax + shipping, couponApplied: usedCoupon,
+             couponReason: couponReason, pickup: pickup };
 }
 function proRenderCheckoutTotals() {
     const host = document.getElementById('proCheckoutTotals');
@@ -118,9 +161,18 @@ function proRenderCheckoutTotals() {
     const hint = document.getElementById('proCouponHint');
     if (hint) {
         const typed = String(proCheckoutForm.coupon || '').trim();
+        const pctNow = t.subtotal > 0 ? Math.round((t.discount / t.subtotal) * 1000) / 10 : 0;
         hint.innerHTML = t.couponApplied
-            ? '<span style="color:var(--success)">✅ تم تطبيق خصم ' + fmt(proNum(settings.couponPct)) + '%</span>'
-            : (typed ? '<span style="color:var(--danger,#c0392b)">❌ الكود غير صحيح</span>' : '');
+            ? '<span style="color:var(--success)">✅ تم تطبيق الخصم: −' + fmt(t.discount) + ' ج.م' +
+              (pctNow > 0 ? ' (' + pctNow + '%)' : '') + '</span>'
+            : (typed ? '<span style="color:var(--danger,#c0392b)">❌ ' + esc(t.couponReason || 'الكود غير صحيح') + '</span>' : '');
+    }
+    // إطار الحقل يعكس الحالة: أخضر مقبول · أحمر مرفوض · رمادي بلا كود
+    const field = document.getElementById('proCouponInput');
+    if (field) {
+        const typedNow = String(proCheckoutForm.coupon || '').trim();
+        field.style.borderColor = !typedNow ? 'var(--border)' : (t.couponApplied ? 'var(--success,#178a5a)' : 'var(--danger,#c0392b)');
+        field.style.background = t.couponApplied ? 'rgba(23,138,90,.07)' : 'var(--bg-body)';
     }
 }
 
@@ -181,11 +233,10 @@ function proRenderCheckout() {
                     '<div style="font-weight:900;font-size:.85rem">' + fmt(x.price * x.qty) + ' ج</div>' +
                 '</div>').join('') +
             '<div style="margin-top:11px">' +
-                '<input type="text" value="' + esc(f.coupon) + '" placeholder="عندك كود خصم؟"' +
-                (settings.couponCode ? '' : '') +
+                '<input id="proCouponInput" type="text" value="' + esc(f.coupon) + '" placeholder="عندك كود خصم؟" maxlength="32" autocomplete="off" spellcheck="false"' +
                 ' ' + pAct("proCheckoutSet", ["coupon", pAct.VALUE], "input") +
-                ' style="width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:800;text-align:center">' +
-                '<div id="proCouponHint" style="font-size:.76rem;font-weight:800;margin-top:6px"></div>' +
+                ' style="width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:900;text-align:center;letter-spacing:1.5px;text-transform:uppercase">' +
+                '<div id="proCouponHint" aria-live="polite" style="font-size:.76rem;font-weight:800;margin-top:6px"></div>' +
             '</div>' +
             '<div id="proCheckoutTotals" style="margin-top:10px"></div>' +
         '</div>' +
