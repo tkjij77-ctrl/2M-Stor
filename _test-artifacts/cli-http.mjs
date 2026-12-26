@@ -127,7 +127,9 @@ ok('stock-take يطلب p_include_items=true', r.code === 0 && calls[calls.lengt
 ok('stock-take يطبع عدد الأصناف والفروق', r.out.includes('2 صنف') && r.out.includes('فرق مخزن/معروض: 1'), r.out.slice(0, 90));
 
 // ⑥ الجرد: معاينة بلا كتابة
-const csv = path.join(os.tmpdir(), `counts-${Date.now()}.csv`);
+// مجلد مؤقت فريد بصلاحيات 0700 (mkdtemp) بدل اسم متوقَّع في os.tmpdir()
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stor-cli-'));
+const csv = path.join(tmpDir, 'counts.csv');
 fs.writeFileSync(csv, 'id,count\n264,12\n300,0\n999,5\n');
 const callsBeforeFix = calls.length;
 r = await run(['stock-take', '--fix', '--file', csv, '--reason', 'جرد اختبار'], GOOD);
@@ -146,7 +148,7 @@ ok('المعاملات بأسماء السيرفر (p_item_id/p_stock/p_display/
 ok('الخرج يعلن عدد ما تم ضبطه', r.code === 0 && /تم ضبط 1 صنف/.test(r.out), r.out.slice(-90));
 
 // ⑧ حمايات الدفعة الكبيرة والسبب القصير
-const big = path.join(os.tmpdir(), `big-${Date.now()}.csv`);
+const big = path.join(tmpDir, 'big.csv');
 fs.writeFileSync(big, ['id,count'].concat(Array.from({ length: 25 }, (_, i) => `${264 + i},${i + 1}`)).join('\n'));
 const items25 = Array.from({ length: 25 }, (_, i) => ({ id: 264 + i, name: 'صنف ' + i, stock_q: 0, display_qs: 0, diff: 0 }));
 REPORT.items = items25;
@@ -164,12 +166,12 @@ ok('فشل الدخول ⇒ exit 3 برسالة عربية', r.code === 3 && /ت
 tokenShouldFail = false;
 
 // ⑩ رفض الصلاحية من السيرفر (42501) ⇒ رسالة صريحة
-const saveTokenFlow = calls.length;
 // نستخدم رمزًا يقبله الخادم لكن الخادم يرفض الدالة: نغيّر المسار عبر STOR_ACCESS_TOKEN والمسار الوهمي
 r = await run(['dash'], { STOR_ACCESS_TOKEN: 'wrong-token' });
 ok('رمز غير صالح ⇒ exit 4 برسالة رفض', r.code === 4 && /JWT|رفض|يتطلب/.test(r.err), r.err.slice(0, 60));
 
 server.close();
+fs.rmSync(tmpDir, { recursive: true, force: true });
 R.errors.push(...[]);
 console.log(JSON.stringify(R, null, 1));
 fs.writeFileSync('_test-artifacts/cli-http-report.json', JSON.stringify(R, null, 1));

@@ -2010,7 +2010,7 @@ async function proCouponSave() {
     if (f.kind === 'percent' && value > 100) return toast('✍️ النسبة لا تتجاوز 100%');
 
     try {
-        const { data, error } = await sb.rpc('admin_coupon_upsert', {
+        const { error } = await sb.rpc('admin_coupon_upsert', {
             p_id: f.id || null,
             p_code: code,
             p_kind: f.kind === 'amount' ? 'amount' : 'percent',

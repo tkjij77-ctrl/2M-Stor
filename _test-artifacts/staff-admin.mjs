@@ -149,7 +149,7 @@ ok('كلمة قصيرة ⇒ رفض', /6 أحرف/.test(await p.evaluate(() => (d
 await p.screenshot({ path: '_test-artifacts/61-recovery.png' });
 
 // ── 9) العامل لا يفتح اللوحة ──
-const workerBlocked = await p.evaluate(() => { sessionRole = 'worker'; sessionUser = 'mohamed'; proCloseAdmin || null; return proIsManager() === false; });
+const workerBlocked = await p.evaluate(() => { sessionRole = 'worker'; sessionUser = 'mohamed'; return proIsManager() === false; });
 ok('العامل ليس مديرًا (لا يفتح اللوحة)', workerBlocked);
 
 R.errors = R.errors.filter(e => !/supabase|Failed to fetch|ERR_FAILED|net::|WebApp/i.test(e));
