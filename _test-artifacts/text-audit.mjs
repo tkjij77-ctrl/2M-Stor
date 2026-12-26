@@ -1,0 +1,21 @@
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+const seed=JSON.parse(fs.readFileSync('lib/db/seed.json','utf8').replace(/^\uFEFF/,''));
+const b=await chromium.launch(); const ctx=await b.newContext({viewport:{width:1440,height:1000},locale:'ar-EG'});
+const p=await ctx.newPage(); await ctx.route('**://*.supabase.co/**',r=>r.abort());
+await p.goto('http://127.0.0.1:8080/index.html',{waitUntil:'domcontentloaded'}); await p.waitForTimeout(2400);
+await p.evaluate((seed)=>{db.length=0;seed.slice(0,2).forEach((c,ci)=>db.push({cid:ci+1,lid:'C'+(ci+1),name:c.name,items:c.items.slice(0,2).map((it,ii)=>({cid:ci*10+ii,lid:'I'+ii,n:it.n,p:it.p,pn:25,q:40,qs:25,min:5}))}));
+ Object.assign(settings,{store:'متجر آل السيد',phone:'01012345678',address:'المنصورة',open:'1'});saveSettings();renderAll(); setView('home');},seed);
+await p.waitForTimeout(1200);
+const txt=await p.evaluate(()=>document.body.innerText.replace(/\s+/g,' '));
+const bad=['توصيل لكل المحافظات','توصيل سريع','شحن مجاني فوق','فودافون كاش','إنستاباي','تحويل بنكي','خلال 24 ساعة'];
+console.log('كلمات ممنوعة موجودة:', bad.filter(w=>txt.includes(w)));
+console.log('مقتطف:', txt.slice(0,320));
+// صفحة المنتج
+await p.evaluate(()=>{setView('shop');}); await p.waitForTimeout(800);
+await p.evaluate(()=>{openProductDetail(0,0);}); await p.waitForTimeout(900);
+const t2=await p.evaluate(()=>document.body.innerText.replace(/\s+/g,' '));
+console.log('صفحة المنتج ممنوع:', bad.filter(w=>t2.includes(w)));
+console.log('صفحة المنتج مقتطف:', t2.slice(0,260));
+await p.screenshot({path:'_test-artifacts/50-landing-final.png'});
+await b.close();

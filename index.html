@@ -298,13 +298,7 @@
             color: var(--text-main); outline: none; cursor: pointer;
         }
 
-        .btn-invoice {
-            background: var(--btn-bg); color: var(--btn-fg); border: none;
-            padding: 8px 18px; border-radius: var(--radius-sm);
-            font-size: 0.85rem; font-weight: 700; cursor: pointer;
-            transition: 0.15s; white-space: nowrap; font-family: inherit;
-        }
-        .btn-invoice:hover { background: var(--primary-dark); }
+        /* .btn-invoice حُذف 2026-12-26 مع زر السلة المكرر في الشريط العلوي */
 
         .empty-state { text-align: center; padding: 80px 20px; color: var(--text-muted); font-weight: 600; font-size: 1rem; }
         .empty-state .icon { font-size: 3.5rem; margin-bottom: 16px; opacity: 0.6; }
@@ -1211,7 +1205,8 @@
             <button class="icon-btn" data-act="actPickScanInput" aria-label="مسح رمز من صورة">📷</button>
             <button class="icon-btn" data-act="startCameraScan" aria-label="مسح بالكاميرا الحية">🎥</button>
         </div>
-        <button class="btn-invoice" data-act="openCart">🧾 السلة</button>
+        <!-- 🛒 2026-12-26 (B1): أُزيل زر السلة من الشريط العلوي — كان يكرّر #cartFab
+             المثبّت أسفل الشاشة (نفس openCart). زر واحد فقط يفتح السلة في كل مكان. -->
     </div>
     <div class="cat-bar" id="catBar" aria-label="الأقسام"></div>
     <div class="alert-bar" id="alertBar" data-act="openAlertsModal" role="button" tabindex="0" aria-label="تنبيهات المخزون المنخفض">
@@ -1231,8 +1226,9 @@
       <div style="font-weight:900;font-size:1.3rem;color:#fff;margin-bottom:10px;display:flex;align-items:center;gap:8px"><span style="width:38px;height:38px;background:linear-gradient(135deg,var(--accent),var(--primary-dark));border-radius:10px;display:grid;place-items:center">2M</span>2M<b style="color:var(--accent-2)">-Stor</b></div>
       <p style="opacity:.85" id="landing-desc"></p>
     </div>
-    <div><h4>روابط</h4><a data-act="setView" data-json='["home"]'>الرئيسية</a><a data-act="setView" data-json='["shop"]'>المتجر</a><a data-act="actScrollToFeatures">من نحن</a><a data-act="actScrollToFooter">تواصل</a></div>
-    <div><h4>حسابي</h4><a data-act="actInvoicesIfAllowed">طلباتي</a><a data-act="openCart">السلة</a><a data-act="toggleDashboard">لوحة التحكم</a><a data-act="openSettingsModal">الإعدادات</a></div>
+    <!-- 🔗 2026-12-26 (B1): حُذف عمود «روابط» بالكامل من الفوتر — كان يكرّر روابط القائمة
+         العلوية حرفيًا (الرئيسية · المتجر · من نحن · تواصل). التنقّل في مكان واحد: الهيدر. -->
+    <div><h4>حسابي</h4><!-- 🛒 2026-12-26 (B1): حُذف رابط «السلة» — مكرر مع #cartFab --><a data-act="actInvoicesIfAllowed">طلباتي</a><a data-act="toggleDashboard">لوحة التحكم</a><a data-act="openSettingsModal">الإعدادات</a></div>
     <!-- 🏪 T4.2: بيانات التواصل من الإعدادات — كانت أرقامًا ومعلومات مخترعة -->
     <div><h4>تواصل معنا</h4><div id="landing-contact"></div></div>
     <div><h4>قانوني</h4>

@@ -151,6 +151,11 @@ function proAdminNavItems() {
         { v: 'categories', ic: '📂', l: 'الأقسام' },
         { v: 'banners', ic: '🖼️', l: 'البنرات والعروض' },
         { v: 'customers', ic: '👥', l: 'العملاء والصلاحيات' },
+        // 🆕 B2 (2026-12-26): شاشتان كانتا ناقصتين فعلًا
+        { v: 'workers', ic: '👷', l: 'العاملون' },
+        { v: 'security', ic: '🔒', l: 'الأمان والحساب' },
+        // 🏷️ A1 (2026-12-26): أكواد الخصم جدول حقيقي بدل كوبون واحد في الإعدادات
+        { v: 'coupons', ic: '🏷️', l: 'أكواد الخصم' },
         { v: 'settings', ic: '⚙️', l: 'إعدادات المتجر' }
     ];
 }
@@ -280,6 +285,9 @@ function proAdminRender() {
         categories: ['📂 الأقسام', 'إضافة وترتيب وتصوير الأقسام'],
         banners: ['🖼️ البنرات والعروض', 'سلايدر الصفحة الرئيسية'],
         customers: ['👥 العملاء والصلاحيات', 'الأدوار وما يستطيعه كل دور'],
+        workers: ['👷 العاملون', 'من يدخل النظام · إيقاف · استعادة كلمة المرور'],
+        security: ['🔒 الأمان والحساب', 'كلمة مرورك · قفل الكاونتر · الحسابات الموقوفة'],
+        coupons: ['🏷️ أكواد الخصم', 'كود بنسبة أو مبلغ · حد استخدام · تاريخ انتهاء'],
         settings: ['⚙️ إعدادات المتجر', 'الهوية والدفع والشحن']
     };
     const t = titles[proAdminState.view] || titles.overview;
@@ -301,11 +309,18 @@ function proAdminRender() {
         case 'categories': html += proViewCategories(); break;
         case 'banners': html += proViewBanners(); break;
         case 'customers': html += proViewCustomers(); break;
+        case 'workers': html += proViewWorkers(); break;
+        case 'security': html += proViewSecurity(); break;
+        case 'coupons': html += proViewCoupons(); break;
         case 'settings': html += proViewSettings(); break;
         default: html += proViewOverview();
     }
     content.innerHTML = html;
     if (proAdminState.view === 'customers') proLoadCustomers();
+    if (proAdminState.view === 'workers') proLoadStaff();
+    if (proAdminState.view === 'security') proLoadStaff();
+    if (proAdminState.view === 'coupons') proLoadCoupons();
+    if (proAdminState.view === 'overview') proLoadMuseReport();
     if (proAdminState.view === 'banners') proLoadBanners().then(() => {
         const c = document.getElementById('proAdminContent');
         if (c && proAdminState.view === 'banners') c.innerHTML = (proPreview ? '' : '') + proViewBanners();
@@ -434,6 +449,52 @@ function proPayLabel(p) {
 // ═══════════════════════════════════════════════════════════════════════════
 //  4) الشاشة الرئيسية
 // ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+//  📊 A2 (2026-12-26) — تقرير اليوم من السيرفر
+//
+//  نفس الدالة التي يقرأها Muse (`muse_report`) ⇒ كارت «مبيعات اليوم» هنا
+//  و`stor sales --today` هناك يُخرجان الرقم نفسه بالضبط، لأنه رقم واحد من
+//  مصدر واحد — لا حسابان في مكانين.
+//  بلا اتصال: نرجع لأرقام نسخة الجهاز ونقول ذلك صراحة في الكارت.
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proMuseReport = null;
+let proMuseLoading = false;
+
+function proTodayIso() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+async function proLoadMuseReport(force) {
+    if (proPreview) return null;
+    if (typeof cloudReady !== 'function' || !cloudReady() || typeof sb === 'undefined' || !sb) return null;
+    if (proMuseLoading) return proMuseReport;
+    if (proMuseReport && !force) return proMuseReport;
+    proMuseLoading = true;
+    try {
+        const day = proTodayIso();
+        const { data, error } = await sb.rpc('muse_report', { p_from: day, p_to: day });
+        if (!error && data && data.sales) proMuseReport = data;
+    } catch (e) { /* بلا اتصال — نكمل بأرقام الجهاز */ }
+    proMuseLoading = false;
+    if (proAdminState.view === 'overview') {
+        const c = document.getElementById('proAdminContent');
+        if (c) c.innerHTML = proViewOverview();
+    }
+    return proMuseReport;
+}
+
+function proMuseRefresh() { proMuseReport = null; proAdminRender(); proLoadMuseReport(true); }
+
+/** خانة رقم صغيرة داخل بطاقة التقرير */
+function proMiniStat(label, value) {
+    return '<div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:9px 10px;text-align:center">' +
+        '<div style="font-size:.68rem;font-weight:800;color:var(--text-muted);margin-bottom:3px">' + esc(label) + '</div>' +
+        '<div style="font-size:.95rem;font-weight:900">' + esc(value) + '</div>' +
+    '</div>';
+}
+
 function proViewOverview() {
     const orders = proAllOrders();
     const today = new Date().toDateString();
@@ -441,6 +502,10 @@ function proViewOverview() {
     const todaySales = todayOrders.filter(o => o.status !== 'ملغي' && o.status !== 'تم رفض الطلب')
         .reduce((s, o) => s + proNum(o.total), 0);
     const newCount = orders.filter(o => o.status === 'قيد المعالجة').length;
+    // 📊 A2: لو التقرير السيرفري متاح، أرقامه هي الحقيقة (ونقول المصدر في الكارت)
+    const rep = proMuseReport;
+    const srvSales = rep && rep.sales ? rep.sales : null;
+    const srvStock = rep && rep.stock ? rep.stock : null;
     let totalItems = 0, outCount = 0, lowCount = 0, stockValue = 0;
     (db || []).forEach(c => (c.items || []).forEach(it => {
         totalItems++;
@@ -448,6 +513,16 @@ function proViewOverview() {
         stockValue += q * itemPrice(it);
         if (q === 0) outCount++; else if (q <= getMin(it)) lowCount++;
     }));
+    if (srvStock) {
+        totalItems = proNum(srvStock.products);
+        outCount = proNum(srvStock.out_of_stock);
+        lowCount = proNum(srvStock.low_stock);
+        stockValue = proNum(srvStock.stock_value);
+    }
+    const todaySalesShown = srvSales ? proNum(srvSales.total) : todaySales;
+    const todayOrdersShown = srvSales ? proNum(srvSales.net_orders) : todayOrders.length;
+    const srvNote = srvSales ? '☁️ من السيرفر' : (proMuseLoading ? '⏳ جاري التحديث' : '💾 نسخة الجهاز');
+
     // مبيعات آخر 7 أيام
     const days = [];
     for (let i = 6; i >= 0; i--) {
@@ -491,8 +566,8 @@ function proViewOverview() {
         '</button>' +
         '<button class="pro-kpi-card" ' + pAct("proAdminGo", ["orders"], "click") + '>' +
             '<div class="pro-kpi-lbl">💵 مبيعات اليوم</div>' +
-            '<div class="pro-kpi-val">' + fmt(todaySales) + '</div>' +
-            '<div class="pro-kpi-note">' + todayOrders.length + ' طلب اليوم</div>' +
+            '<div class="pro-kpi-val">' + fmt(todaySalesShown) + '</div>' +
+            '<div class="pro-kpi-note">' + todayOrdersShown + ' طلب اليوم · ' + srvNote + '</div>' +
         '</button>' +
         '<button class="pro-kpi-card" ' + pAct("proAdminGo", ["products"], "click") + '>' +
             '<div class="pro-kpi-lbl">📦 المنتجات</div>' +
@@ -511,6 +586,29 @@ function proViewOverview() {
         '<button class="pro-quick-btn" ' + pAct("proAdminGo", ["banners"], "click") + '><span class="pro-quick-ic">🖼️</span> إضافة بنر إعلاني</button>' +
         '<button class="pro-quick-btn" ' + pAct("proAdminGo", ["settings"], "click") + '><span class="pro-quick-ic">⚙️</span> إعدادات المتجر</button>' +
         '<button class="pro-quick-btn" ' + pAct("proCloseAdminInvoices", [], "click") + '><span class="pro-quick-ic">📊</span> سجل الفواتير</button>' +
+    '</div>' +
+
+    /* 📊 A2 — بطاقة تقرير اليوم: نفس أرقام stor sales --today */
+    '<div class="pro-card">' +
+        '<div class="pro-card-head"><h3>📊 تقرير اليوم (السيرفر)</h3>' +
+            '<button class="pro-sec-more" ' + pAct("proMuseRefresh", [], "click") + '>🔄 تحديث</button></div>' +
+        (srvSales
+            ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px">' +
+                proMiniStat('الطلبات', String(proNum(srvSales.net_orders)) + (proNum(srvSales.cancelled) ? ' (+' + proNum(srvSales.cancelled) + ' ملغي)' : '')) +
+                proMiniStat('الإجمالي', fmt(proNum(srvSales.total)) + ' ج') +
+                proMiniStat('متوسط السلة', fmt(proNum(srvSales.avg_basket)) + ' ج') +
+                proMiniStat('وحدات مبيعة', String(proNum(srvSales.items_sold))) +
+                proMiniStat('خصومات', fmt(proNum(srvSales.discount)) + ' ج') +
+              '</div>' +
+              '<div style="font-size:.72rem;font-weight:800;color:var(--text-muted);margin-top:11px;line-height:1.9">' +
+                '☁️ الأرقام من القاعدة مباشرة — نفس ما يطبعه <span style="direction:ltr;display:inline-block;font-weight:900">stor sales --today</span> حرفًا بحرف.' +
+                (rep && rep.generated_at ? '<br>⏱️ آخر قراءة: ' + new Date(rep.generated_at).toLocaleTimeString('ar-EG') : '') +
+              '</div>'
+            : '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:800;font-size:.83rem;line-height:1.9">' +
+                (proMuseLoading ? '⏳ جاري قراءة تقرير اليوم من السيرفر…' :
+                 '📡 تقرير السيرفر غير متاح الآن (بلا اتصال) — الأرقام أعلى الشاشة من نسخة الجهاز.<br>' +
+                 '<span style="font-size:.75rem">لو الحساب ليس عاملًا/مديرًا، السيرفر يرفض التقرير بحق.</span>') +
+              '</div>') +
     '</div>' +
 
     '<div class="pro-card">' +
@@ -1316,7 +1414,7 @@ async function proChangeRole(id, role) {
     if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ تغيير الصلاحيات');
     if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ يحتاج اتصالًا بالسحابة');
     const { error } = await sb.from('profiles').update({ role: role }).eq('id', id);
-    if (error) return toast('❌ ' + (error.message || 'تعذّر التحديث'));
+    if (error) return toast(proStaffErrMsg(error), 5000);
     if (proCustomersCache) proCustomersCache.forEach(u => { if (u.id === id) u.role = role; });
     toast('✅ تم تغيير الدور');
     logAction('تغيير دور مستخدم', role);
@@ -1388,21 +1486,12 @@ function proViewSettings() {
         '<div class="form-group"><label>العنوان</label><input type="text" value="' + esc(settings.address || '') + '" ' + pAct("proSetSetting", ["address", pAct.VALUE], "input") + '></div>' +
     '</div>' +
 
+    /* 💵 2026-12-26 (قرار المالك): طريقة الدفع الوحيدة = كاش عند الاستلام.
+       حُذفت بطاقة «طرق الدفع» بالكامل (فودافون كاش · إنستاباي · تحويل بنكي) وحُذف
+       حقلا «مصاريف الشحن» و«شحن مجاني فوق» — لا توصيل ⇒ لا شحن. */
     '<div class="pro-card">' +
-        '<div class="pro-card-head"><h3>💳 طرق الدفع</h3></div>' +
+        '<div class="pro-card-head"><h3>🏷️ الخصومات والضريبة والإرجاع</h3></div>' +
         '<div class="pro-choice-grid">' +
-            '<div class="form-group"><label>📱 فودافون كاش</label><input type="text" value="' + esc(settings.payVodafone || '') + '" ' + pAct("proSetSetting", ["payVodafone", pAct.VALUE], "input") + ' placeholder="010xxxxxxxx" style="direction:ltr;text-align:left"></div>' +
-            '<div class="form-group"><label>⚡ إنستاباي</label><input type="text" value="' + esc(settings.payInstapay || '') + '" ' + pAct("proSetSetting", ["payInstapay", pAct.VALUE], "input") + ' placeholder="name@instapay" style="direction:ltr;text-align:left"></div>' +
-        '</div>' +
-        '<div class="form-group"><label>🏦 تحويل بنكي</label><textarea rows="2" ' + pAct("proSetSetting", ["payBank", pAct.VALUE], "input") + ' placeholder="اسم البنك · رقم الحساب · اسم صاحب الحساب" style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:600;resize:vertical">' + esc(settings.payBank || '') + '</textarea></div>' +
-        '<div style="font-size:.76rem;color:var(--text-muted);font-weight:700">تظهر هذه البيانات للعميل في خطوة الدفع مع إمكانية إرفاق صورة الإيصال.</div>' +
-    '</div>' +
-
-    '<div class="pro-card">' +
-        '<div class="pro-card-head"><h3>🚚 الشحن والخصومات والضريبة</h3></div>' +
-        '<div class="pro-choice-grid" style="grid-template-columns:1fr 1fr 1fr 1fr">' +
-            '<div class="form-group"><label>مصاريف الشحن</label><input type="number" value="' + proNum(settings.shipping) + '" ' + pAct("proSetSetting", ["shipping", pAct.VALUE], "input") + ' min="0"></div>' +
-            '<div class="form-group"><label>شحن مجاني فوق</label><input type="number" value="' + proNum(settings.freeShip) + '" ' + pAct("proSetSetting", ["freeShip", pAct.VALUE], "input") + ' min="0"></div>' +
             '<div class="form-group"><label>الضريبة %</label><input type="number" value="' + proNum(settings.tax) + '" ' + pAct("proSetSetting", ["tax", pAct.VALUE], "input") + ' min="0"></div>' +
             '<div class="form-group"><label>أيام الإرجاع</label><input type="number" value="' + proNum(settings.returnDays) + '" ' + pAct("proSetSetting", ["returnDays", pAct.VALUE], "input") + ' min="0"></div>' +
         '</div>' +
@@ -1472,6 +1561,501 @@ function proInitPreviewMode() {
         } catch (e) {}
     }, 700);
     return true;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  11-ب) B2 — العاملون · قفل الحساب · كلمة المرور   (2026-12-26)
+//
+//  المبدأ: لا أحد يرى كلمة مرور أحد — ولا المدير.
+//    · إيقاف/تفعيل حساب      → RPC admin_set_profile (مدير فقط + audit_log)
+//    · تغيير الدور           → نفس الـRPC (يمنع فقدان آخر مدير نشط)
+//    · كلمة مرور عامل نُسيها → رابط إعادة تعيين على إيميله (resetPasswordForEmail)
+//    · كلمة مرورك أنت        → تغييرها بكلمة المرور الحالية (updateUser)
+//    · الموقوف               → my_role() ترجع null ⇒ كل RLS تُغلَق + login_gate يرفضه
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proStaffCache = null;      // [{id, username, display_name, role, active, email}]
+let proStaffLoading = false;
+let proStaffQuery = '';
+
+function proStaffRoleName(r) {
+    return { admin: '🛡️ مدير', worker: '👷 عامل', customer: '👤 عميل' }[r] || r;
+}
+
+/** يجلب الفريق مع الإيميلات عبر RPC مدير-فقط، ويسقط بأمان لقائمة profiles */
+async function proLoadStaff(force) {
+    if (proStaffCache && !force) return proStaffCache;
+    if (proStaffLoading) return proStaffCache;
+    if (proPreview) {
+        // في وضع المعاينة نعرض كاش العملاء المحمّل إن وُجد (بلا إيميلات)
+        proStaffCache = (proCustomersCache || []).map(u => Object.assign({}, u, { email: '' }));
+        proStaffRenderIfNeeded();
+        return proStaffCache;
+    }
+    if (typeof cloudReady !== 'function' || !cloudReady()) { proStaffCache = []; proStaffRenderIfNeeded(); return proStaffCache; }
+    proStaffLoading = true;
+    try {
+        if (sb && typeof sb.rpc === 'function') {
+            const { data, error } = await sb.rpc('admin_profiles_with_email');
+            if (!error && Array.isArray(data)) { proStaffCache = data; proStaffLoading = false; proStaffRenderIfNeeded(); return proStaffCache; }
+            // الترحيل لم يُطبَّق بعد؟ نكمل بقائمة profiles العادية (بلا إيميل)
+            if (error) console.warn('[staff] admin_profiles_with_email:', error.message);
+        }
+        const { data } = await sb.from('profiles').select('*').order('created_at');
+        proStaffCache = (data || []).map(u => Object.assign({ active: true, email: '' }, u));
+    } catch (e) { proStaffCache = []; }
+    proStaffLoading = false;
+    proStaffRenderIfNeeded();
+    return proStaffCache;
+}
+
+function proStaffRenderIfNeeded() {
+    if (proAdminState.view !== 'workers' && proAdminState.view !== 'security') return;
+    const c = document.getElementById('proAdminContent');
+    if (!c) return;
+    c.innerHTML = proAdminState.view === 'workers' ? proViewWorkers() : proViewSecurity();
+}
+
+function proStaffList() {
+    return (proStaffCache || []).filter(u => u.role === 'admin' || u.role === 'worker');
+}
+function proStaffCustomers() {
+    const q = proStaffQuery.trim().toLowerCase();
+    return (proStaffCache || []).filter(u => {
+        if (u.role !== 'customer' || u.active === false) return false;
+        if (!q) return true;
+        return (String(u.username || '') + ' ' + String(u.display_name || '') + ' ' + String(u.email || '')).toLowerCase().includes(q);
+    });
+}
+
+function proViewWorkers() {
+    const staff = proStaffList();
+    const suspended = staff.filter(u => u.active === false).length;
+    const cloudOff = !(typeof cloudReady === 'function' && cloudReady());
+
+    const row = (u) => {
+        const suspendedRow = u.active === false;
+        return '<div style="display:flex;align-items:center;gap:11px;padding:11px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap">' +
+            '<div style="width:40px;height:40px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;font-size:1.05rem;flex-shrink:0;' + (suspendedRow ? 'opacity:.5;filter:grayscale(1)' : '') + '">' +
+                (u.role === 'admin' ? '🛡️' : '👷') + '</div>' +
+            '<div style="flex:1;min-width:150px">' +
+                '<div style="font-weight:800;font-size:.86rem">' + esc(u.display_name || u.username) +
+                    (suspendedRow ? ' <span style="font-size:.68rem;font-weight:900;color:#c0392b;background:#fdecea;padding:2px 7px;border-radius:99px">موقوف</span>' : '') + '</div>' +
+                '<div style="font-size:.71rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) +
+                    (u.email ? ' · ' + esc(u.email) : '') + '</div>' +
+            '</div>' +
+            '<select ' + pAct("proStaffSetRole", [('' + u.id + ''), pAct.VALUE], "change") + ' style="padding:6px 10px;border-radius:9px;border:1px solid var(--border);background:var(--bg-card);font-family:inherit;font-weight:800;font-size:.76rem">' +
+                ['admin', 'worker', 'customer'].map(r => '<option value="' + r + '"' + (u.role === r ? ' selected' : '') + '>' + proStaffRoleName(r) + '</option>').join('') +
+            '</select>' +
+            '<button class="btn btn-outline" style="padding:7px 11px;font-size:.74rem;white-space:nowrap" ' + pAct("proStaffResetPass", [('' + u.id + '')], "click") + ' title="إرسال رابط تعيين كلمة المرور على إيميله">📧 كلمة المرور</button>' +
+            '<button class="btn btn-outline" style="padding:7px 11px;font-size:.74rem;white-space:nowrap' + (suspendedRow ? ';color:var(--success);border-color:var(--success)' : ';color:#c0392b;border-color:#c0392b') + '" ' +
+                pAct("proStaffToggleActive", [('' + u.id + ''), !suspendedRow], "click") + '>' +
+                (suspendedRow ? '🔓 تفعيل' : '🔒 إيقاف') + '</button>' +
+        '</div>';
+    };
+
+    const customerRows = proStaffCustomers().slice(0, 40).map(u =>
+        '<div style="display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--border)">' +
+            '<div style="width:34px;height:34px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;flex-shrink:0">👤</div>' +
+            '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.83rem">' + esc(u.display_name || u.username) + '</div>' +
+            '<div style="font-size:.7rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) + (u.email ? ' · ' + esc(u.email) : '') + '</div></div>' +
+            '<button class="btn btn-primary" style="padding:7px 12px;font-size:.75rem" ' + pAct("proStaffSetRole", [('' + u.id + ''), 'worker'], "click") + '>👷 تعيين كعامل</button>' +
+        '</div>').join('');
+
+    return '<div class="pro-kpi-grid" style="grid-template-columns:repeat(3,1fr)">' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">🛡️ المديرون</div><div class="pro-kpi-val">' + staff.filter(u => u.role === 'admin').length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">👷 العاملون</div><div class="pro-kpi-val">' + staff.filter(u => u.role === 'worker').length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">⛔ الموقوفون</div><div class="pro-kpi-val" style="' + (suspended ? 'color:#c0392b' : '') + '">' + suspended + '</div></div>' +
+        '</div>' +
+
+        (cloudOff ? '<div class="pro-card"><div style="font-weight:800;font-size:.84rem;color:#7a5200;background:#fff7e6;border:1px solid #f5b62c;padding:11px 13px;border-radius:12px">📡 إدارة الحسابات تحتاج اتصالًا بالسحابة — افتح اللوحة من الموقع وأنت متصل.</div></div>' : '') +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>👥 الفريق (' + staff.length + ')</h3></div>' +
+            (staff.length ? staff.map(row).join('') : '<div style="padding:20px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.84rem">' +
+                (proStaffLoading ? '⏳ جاري التحميل...' : 'لا يوجد عاملون بعد — عيّن حسابًا من القائمة أدناه') + '</div>') +
+            '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:10px;line-height:1.9">' +
+                '🔑 «📧 كلمة المرور» ترسل رابط تعيين على إيميل العامل — <b>لا يراها أحد ولا تُخزَّن في الصفحة</b>.<br>' +
+                '⛔ «إيقاف» يُخرج الحساب من كل الصلاحيات فورًا (ولو كان داخلًا)، ويمنعه من الدخول.' +
+            '</div>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>➕ إضافة عامل</h3></div>' +
+            '<div style="font-size:.78rem;color:var(--text-muted);font-weight:700;margin-bottom:10px;line-height:1.8">' +
+                'العامل يعمل حسابًا بنفسه من الموقع (إيميل + كلمة مرور)، ثم تختاره من هنا وتعيّنه عاملًا. ' +
+                'هذا هو المسار الآمن: لا مدير يكتب كلمة مرور أحد.</div>' +
+            '<input type="text" value="' + esc(proStaffQuery) + '" placeholder="🔍 ابحث باسم المستخدم أو الإيميل" ' +
+                pAct("proStaffSearch", [pAct.VALUE], "input") + ' style="width:100%;padding:11px 13px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:700;margin-bottom:6px">' +
+            (customerRows || '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.82rem">' +
+                (proStaffLoading ? '⏳ جاري التحميل...' : (proStaffQuery ? 'لا نتائج لهذا البحث' : 'لا يوجد عملاء مسجّلون بعد')) + '</div>') +
+        '</div>';
+}
+
+function proViewSecurity() {
+    const me = (proStaffCache || []).find(u => u.username === sessionUser) || null;
+    const suspended = proStaffList().filter(u => u.active === false);
+
+    return '<div class="pro-card"><div class="pro-card-head"><h3>👤 حسابك</h3></div>' +
+            '<div style="display:flex;align-items:center;gap:11px;padding:4px 2px 12px">' +
+                '<div style="width:46px;height:46px;border-radius:50%;background:var(--bg-soft);display:grid;place-items:center;font-size:1.2rem">' + (sessionRole === 'admin' ? '🛡️' : '👷') + '</div>' +
+                '<div><div style="font-weight:900;font-size:.95rem">' + esc(sessionUser || '—') + '</div>' +
+                '<div style="font-size:.75rem;color:var(--text-muted);font-weight:700">' + proStaffRoleName(sessionRole) +
+                    (me && me.email ? ' · ' + esc(me.email) : '') + '</div></div>' +
+            '</div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+                '<button class="btn btn-primary" style="padding:11px 16px;font-size:.83rem" ' + pAct("openPassModal", [], "click") + '>🔑 تغيير كلمة المرور</button>' +
+                '<button class="btn btn-outline" style="padding:11px 16px;font-size:.83rem" ' + pAct("proSelfResetPass", [], "click") + '>📧 رابط تعيين على إيميلي</button>' +
+                (typeof proCloseAdminLogout === 'function' ? '<button class="btn btn-outline" style="padding:11px 16px;font-size:.83rem" ' + pAct("proCloseAdminLogout", [], "click") + '>🚪 تسجيل الخروج</button>' : '') +
+            '</div>' +
+            '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:10px;line-height:1.9">' +
+                '«تغيير كلمة المرور» يحتاج كلمتك الحالية (يتم التحقق منها على السحابة).<br>' +
+                '«رابط تعيين» يرسل رسالة على بريدك — مناسب لو نسيت كلمتك وأنت داخل.' +
+            '</div>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>🔒 قفل الكاونتر</h3></div>' +
+            '<div style="font-size:.8rem;font-weight:700;line-height:1.9;margin-bottom:11px">' +
+                'تقفل الشاشة فورًا لو سبت الكاشير — ما حدش يقدر يبيع أو يعدّل قبل ما تدخل كلمة مرورك.</div>' +
+            '<button class="btn btn-primary" style="padding:12px 18px;font-size:.86rem" ' + pAct("proLockCounterNow", [], "click") + '>🔒 اقفل الشاشة دلوقتي</button>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>⛔ الحسابات الموقوفة (' + suspended.length + ')</h3></div>' +
+            (suspended.length
+                ? suspended.map(u => '<div style="display:flex;align-items:center;gap:9px;padding:8px 2px;border-bottom:1px solid var(--border)">' +
+                    '<span style="font-size:.95rem">🚫</span><div style="flex:1"><div style="font-weight:800;font-size:.84rem">' + esc(u.display_name || u.username) + '</div>' +
+                    '<div style="font-size:.7rem;color:var(--text-muted);font-weight:700">@' + esc(u.username) + '</div></div>' +
+                    '<button class="btn btn-outline" style="padding:6px 11px;font-size:.74rem" ' + pAct("proStaffToggleActive", [('' + u.id + ''), true], "click") + '>🔓 تفعيل</button></div>').join('')
+                : '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.83rem">لا حسابات موقوفة ✅</div>') +
+            '<button class="btn btn-outline" style="margin-top:10px;padding:10px 14px;font-size:.8rem" ' + pAct("proAdminGo", ["workers"], "click") + '>👷 إدارة الفريق</button>' +
+        '</div>' +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>ℹ️ كيف نحمي الحسابات</h3></div>' +
+            '<div style="font-size:.79rem;font-weight:700;line-height:2">' +
+                '• لا تُخزَّن كلمات المرور في الصفحة ولا في قاعدة البيانات — Supabase Auth وحدها تتحقق منها.<br>' +
+                '• لا مدير (ولا أنت) يستطيع رؤية كلمة مرور أحد — فقط إرسال رابط تعيين.<br>' +
+                '• الحساب الموقوف: تُلغى صلاحياته على مستوى القاعدة (RLS) لا في المتصفح فقط.<br>' +
+                '• كل تغيير دور أو إيقاف يُكتب في audit_log باسم من قام به.' +
+            '</div>' +
+        '</div>';
+}
+
+// ── الإجراءات ───────────────────────────────────────────────────────────
+function proStaffUpdateLocal(id, patch) {
+    if (!proStaffCache) return;
+    proStaffCache.forEach(u => { if (u.id === id) Object.assign(u, patch); });
+    if (proCustomersCache) proCustomersCache.forEach(u => { if (u.id === id) Object.assign(u, patch); });
+}
+
+/** رسالة خطأ مفهومة لأي عملية إدارية (شبكة · صلاحية · غير ذلك) */
+function proFriendlyErr(e) {
+    const m = String((e && e.message) || e || '');
+    if (/Failed to fetch|NetworkError|network|TypeError|ERR_/i.test(m)) return '📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني';
+    if (/42501|يتطلب|ممنوع|مدير/i.test(m)) return '⛔ ' + m;
+    return '❌ ' + (m || 'خطأ غير متوقع');
+}
+function proStaffErrMsg(e) { return proFriendlyErr(e); }
+
+async function proStaffSetRole(id, role) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ تغيير الأدوار');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إدارة الحسابات تحتاج اتصالًا بالسحابة');
+    const label = { admin: 'مدير', worker: 'عامل', customer: 'عميل' }[role] || role;
+    if (role === 'customer' && !confirm('إخراج «' + ((u && (u.display_name || u.username)) || 'الحساب') + '» من الفريق وجعله عميلًا؟')) return;
+    if (role === 'admin' && !confirm('ترقية «' + ((u && (u.display_name || u.username)) || 'الحساب') + '» إلى مدير؟\nالمدير يرى كل شيء ويستطيع إيقاف أي حساب.')) return;
+    try {
+        const { error } = await sb.rpc('admin_set_profile', { p_id: id, p_role: role, p_active: null });
+        if (error) return toast(proStaffErrMsg(error), 5000);
+        proStaffUpdateLocal(id, { role: role });
+        logAction('تغيير دور حساب', (u ? u.username : id) + ' → ' + label);
+        toast('✅ صار الدور: ' + label);
+        proLoadStaff(true).then(proStaffRenderIfNeeded);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+async function proStaffToggleActive(id, makeActive) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ إيقاف/تفعيل الحسابات');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إدارة الحسابات تحتاج اتصالًا بالسحابة');
+    const who = (u && (u.display_name || u.username)) || 'الحساب';
+    if (!makeActive && !confirm('إيقاف «' + who + '»؟\nمش هيقدر يدخل ولا يبيع ولا يعدّل أي حاجة لحد ما تفعّله تاني.')) return;
+    try {
+        const { error } = await sb.rpc('admin_set_profile', { p_id: id, p_role: null, p_active: !!makeActive });
+        if (error) return toast(proStaffErrMsg(error), 5000);
+        proStaffUpdateLocal(id, { active: !!makeActive });
+        logAction(makeActive ? 'تفعيل حساب' : 'إيقاف حساب', u ? u.username : id);
+        toast(makeActive ? '✅ تم تفعيل الحساب' : '⛔ تم إيقاف الحساب');
+        proLoadStaff(true).then(proStaffRenderIfNeeded);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+function proStaffResetPass(id) {
+    const u = (proStaffCache || []).find(x => x.id === id);
+    if (proPreview) return toast('🔍 وضع المعاينة — لا تُرسل رسائل');
+    if (!u || !u.email) return toast('⚠️ إيميل هذا الحساب غير متاح — طبّق ترحيل 20261226120000 على القاعدة أولًا', 6000);
+    return proSendResetLink(u.email, u.display_name || u.username);
+}
+
+/** يرسل رابط تعيين كلمة مرور — نفس المسار للعامل ولنفسك. لا نرى كلمة المرور ولا نُخزّنها. */
+async function proSendResetLink(email, who) {
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('⚠️ إرسال الروابط يحتاج اتصالًا بالسحابة');
+    const redirectTo = location.origin + location.pathname;
+    try {
+        const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: redirectTo });
+        if (error) {
+            const m = error.message || '';
+            if (/rate limit|Too many/i.test(m)) return toast('⏳ طلبات كثيرة — استنى دقيقة وحاول تاني', 5000);
+            if (/Failed to fetch|Network/i.test(m)) return toast('📡 مشكلة في الاتصال بالسحابة — راجع الإنترنت وحاول تاني', 5000);
+            return toast('❌ ' + (m || 'تعذّر إرسال الرابط'));
+        }
+        logAction('إرسال رابط تعيين كلمة مرور', who + ' · ' + email);
+        toast('📧 بعتنا رابط تعيين كلمة المرور على ' + email + ' — يفتحه ويختار كلمة جديدة', 6000);
+    } catch (e) {
+        toast(proStaffErrMsg(e), 5000);
+    }
+}
+
+function proSelfResetPass() {
+    if (typeof cloudReady !== 'function' || !cloudReady() || !sb) return toast('⚠️ يحتاج اتصالًا بالسحابة');
+    sb.auth.getUser().then(({ data }) => {
+        const email = data && data.user ? data.user.email : '';
+        if (!email) return toast('❌ تعذّر قراءة إيميل حسابك — أعد تسجيل الدخول');
+        proSendResetLink(email, sessionUser || email);
+    }).catch(() => toast('❌ تعذّر قراءة إيميل حسابك'));
+}
+
+function proStaffSearch(q) {
+    proStaffQuery = String(q || '');
+    proStaffRenderIfNeeded();
+}
+
+/** قفل شاشة الكاونتر من داخل اللوحة (كان متاحًا من قائمة الهامبرجر فقط) */
+function proLockCounterNow() {
+    try {
+        if (typeof quickLock === 'function') { quickLock(); return; }
+    } catch (e) {}
+    toast('⚠️ القفل غير متاح على هذا الجهاز');
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  11-ج) A1 — أكواد الخصم (2026-12-26)
+//
+//  كل كود صار صفًّا في جدول `coupons` بحدوده: نسبة/مبلغ · حد أدنى للطلب ·
+//  حد استخدام كلي · حد لكل عميل · نافذة زمنية · إيقاف فوري.
+//  التحقق النهائي **على السيرفر** داخل place_store_order (coupon_redeem_prepare
+//  يُقفل صف الكود ⇒ طلبان متزامنان لا يتجاوزان الحد).
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proCouponsCache = null;
+let proCouponsLoading = false;
+let proCouponForm = null;   // { id, code, kind, value, min, maxUses, perCustomer, expires, note }
+
+function proCouponKindLabel(k) { return k === 'amount' ? '💵 مبلغ' : '％ نسبة'; }
+
+async function proLoadCoupons(force) {
+    if (proCouponsCache && !force) return proCouponsCache;
+    if (proCouponsLoading) return proCouponsCache;
+    if (proPreview || typeof cloudReady !== 'function' || !cloudReady()) { proCouponsCache = []; return proCouponsCache; }
+    proCouponsLoading = true;
+    try {
+        const { data, error } = await sb.rpc('admin_coupons');
+        if (error) { console.warn('[coupons]', error.message); proCouponsCache = []; }
+        else proCouponsCache = Array.isArray(data) ? data : [];
+    } catch (e) { proCouponsCache = []; }
+    proCouponsLoading = false;
+    if (proAdminState.view === 'coupons') {
+        const c = document.getElementById('proAdminContent');
+        if (c) c.innerHTML = proViewCoupons();
+    }
+    return proCouponsCache;
+}
+
+function proCouponsRender() {
+    if (proAdminState.view !== 'coupons') return;
+    const c = document.getElementById('proAdminContent');
+    if (c) c.innerHTML = proViewCoupons();
+}
+
+function proCouponFormHtml() {
+    const f = proCouponForm;
+    if (!f) return '';
+    const set = (k) => pAct("proCouponSet", [k, pAct.VALUE], "input");
+    const exp = f.expires ? String(f.expires).slice(0, 10) : '';
+    return '<div class="pro-card" style="border:2px solid var(--primary)">' +
+        '<div class="pro-card-head"><h3>' + (f.id ? '✏️ تعديل كود' : '➕ كود خصم جديد') + '</h3></div>' +
+        '<div class="pro-choice-grid">' +
+            '<div class="form-group"><label>الكود (حروف إنجليزية/أرقام)</label>' +
+                '<input type="text" value="' + esc(f.code) + '" placeholder="BACK20" ' + set('code') + ' style="direction:ltr;text-align:left;font-weight:900;letter-spacing:1px"></div>' +
+            '<div class="form-group"><label>نوع الخصم</label>' +
+                '<select ' + pAct("proCouponSet", ["kind", pAct.VALUE], "change") + '>' +
+                    '<option value="percent"' + (f.kind !== 'amount' ? ' selected' : '') + '>نسبة %</option>' +
+                    '<option value="amount"' + (f.kind === 'amount' ? ' selected' : '') + '>مبلغ ثابت (ج.م)</option>' +
+                '</select></div>' +
+        '</div>' +
+        '<div class="pro-choice-grid">' +
+            '<div class="form-group"><label>القيمة (' + (f.kind === 'amount' ? 'ج.م' : '%') + ')</label>' +
+                '<input type="number" value="' + esc(f.value) + '" min="0" step="0.5" ' + set('value') + '></div>' +
+            '<div class="form-group"><label>حد أدنى للطلب (ج.م)</label>' +
+                '<input type="number" value="' + esc(f.min) + '" min="0" step="5" ' + set('min') + '></div>' +
+            '<div class="form-group"><label>حد استخدام كلي</label>' +
+                '<input type="number" value="' + esc(f.maxUses) + '" min="1" placeholder="بلا حد" ' + set('maxUses') + '></div>' +
+            '<div class="form-group"><label>حد لكل عميل (رقم الموبايل)</label>' +
+                '<input type="number" value="' + esc(f.perCustomer) + '" min="1" placeholder="بلا حد" ' + set('perCustomer') + '></div>' +
+            '<div class="form-group"><label>تاريخ الانتهاء</label>' +
+                '<input type="date" value="' + esc(exp) + '" ' + set('expires') + '></div>' +
+        '</div>' +
+        '<div class="form-group"><label>ملاحظة داخلية (اختياري)</label>' +
+            '<input type="text" value="' + esc(f.note || '') + '" placeholder="مثال: حملة العودة للمدارس" ' + set('note') + '></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+            '<button class="btn btn-primary" style="padding:12px 20px" ' + pAct("proCouponSave", [], "click") + '>💾 حفظ الكود</button>' +
+            '<button class="btn btn-outline" style="padding:12px 20px" ' + pAct("proCouponCancel", [], "click") + '>إلغاء</button>' +
+        '</div>' +
+        '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:9px;line-height:1.8">' +
+            'الحساب على السيرفر: النسبة تُحسب من المجموع الفرعي، والمبلغ لا يتجاوز المجموع. ' +
+            'الحد لكل عميل يُحسب برقم الموبايل المستخدم في الطلب.</div>' +
+    '</div>';
+}
+
+function proViewCoupons() {
+    const list = proCouponsCache || [];
+    const cloudOff = !(typeof cloudReady === 'function' && cloudReady());
+    const activeCodes = list.filter(c => c.active).length;
+    const uses = list.reduce((s, c) => s + (parseInt(c.used_count, 10) || 0), 0);
+    const given = list.reduce((s, c) => s + (parseFloat(c.discount_total) || 0), 0);
+
+    const row = (c) => {
+        const isExpired = c.expires_at && new Date(c.expires_at) < new Date();
+        const exhausted = c.max_uses && c.used_count >= c.max_uses;
+        const dead = !c.active || isExpired || exhausted;
+        const usage = (c.used_count || 0) + (c.max_uses ? ' / ' + c.max_uses : '');
+        const when = c.expires_at ? new Date(c.expires_at).toLocaleDateString('ar-EG') : 'بلا نهاية';
+        return '<div style="display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--border);flex-wrap:wrap;' + (dead ? 'opacity:.62' : '') + '">' +
+            '<div style="min-width:104px"><div style="font-weight:900;font-size:.92rem;letter-spacing:1px;direction:ltr;text-align:right">' + esc(c.code) + '</div>' +
+                '<div style="font-size:.7rem;font-weight:800;color:var(--text-muted)">' + proCouponKindLabel(c.kind) + ' ' +
+                    fmt(proNum(c.value)) + (c.kind === 'amount' ? ' ج.م' : '%') + '</div></div>' +
+            '<div style="flex:1;min-width:130px;font-size:.74rem;font-weight:700;color:var(--text-muted);line-height:1.9">' +
+                '📊 استُخدم: <b style="color:var(--text-main)">' + usage + '</b>' +
+                (proNum(c.discount_total) > 0 ? ' · خصومات: ' + fmt(proNum(c.discount_total)) + ' ج' : '') +
+                '<br>⏳ ينتهي: ' + when +
+                (proNum(c.min_subtotal) > 0 ? ' · حد أدنى ' + fmt(proNum(c.min_subtotal)) + ' ج' : '') +
+                (c.max_uses_per_customer ? ' · ' + c.max_uses_per_customer + ' لكل عميل' : '') +
+            '</div>' +
+            (isExpired ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">منتهي</span>' : '') +
+            (exhausted ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">استُنفد</span>' : '') +
+            (!c.active ? '<span style="font-size:.68rem;font-weight:900;color:#c0392b">موقوف</span>' : '') +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem" ' + pAct("proCouponEdit", [('' + c.id + '')], "click") + '>✏️</button>' +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem" ' + pAct("proCouponToggle", [('' + c.id + ''), !c.active], "click") + '>' + (c.active ? '⏸️ إيقاف' : '▶️ تفعيل') + '</button>' +
+            '<button class="btn btn-outline" style="padding:6px 10px;font-size:.74rem;color:#c0392b;border-color:#c0392b" ' + pAct("proCouponDelete", [('' + c.id + ''), esc(c.code)], "click") + '>🗑️</button>' +
+        '</div>';
+    };
+
+    return '<div class="pro-kpi-grid" style="grid-template-columns:repeat(3,1fr)">' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">🏷️ الأكواد</div><div class="pro-kpi-val">' + list.length + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">✅ النشطة</div><div class="pro-kpi-val">' + activeCodes + '</div></div>' +
+            '<div class="pro-kpi-card"><div class="pro-kpi-lbl">📊 استخدامات</div><div class="pro-kpi-val">' + uses + '</div></div>' +
+        '</div>' +
+
+        (cloudOff ? '<div class="pro-card"><div style="font-weight:800;font-size:.84rem;color:#7a5200;background:#fff7e6;border:1px solid #f5b62c;padding:11px 13px;border-radius:12px">📡 أكواد الخصم تحتاج اتصالًا بالسحابة — افتح اللوحة من الموقع وأنت متصل.</div></div>' : '') +
+
+        (proCouponForm ? proCouponFormHtml() : '<button class="btn btn-primary" style="padding:12px 20px;margin-bottom:14px" ' + pAct("proCouponNew", [], "click") + '>➕ كود خصم جديد</button>') +
+
+        '<div class="pro-card"><div class="pro-card-head"><h3>🏷️ الأكواد (' + list.length + ')</h3></div>' +
+            (list.length ? list.map(row).join('') : '<div style="padding:22px;text-align:center;color:var(--text-muted);font-weight:700;font-size:.85rem">' +
+                (proCouponsLoading ? '⏳ جاري التحميل...' : 'لا أكواد بعد — اضغط «كود خصم جديد»') + '</div>') +
+            (given > 0 ? '<div style="font-size:.74rem;font-weight:800;color:var(--text-muted);margin-top:10px">💸 إجمالي الخصومات الممنوحة: ' + fmt(given) + ' ج.م</div>' : '') +
+        '</div>';
+}
+
+// ── إجراءات الأكواد ─────────────────────────────────────────────────────
+function proCouponNew() {
+    proCouponForm = { id: null, code: '', kind: 'percent', value: '10', min: '0', maxUses: '', perCustomer: '', expires: '', note: '' };
+    proCouponsRender();
+}
+
+function proCouponEdit(id) {
+    const c = (proCouponsCache || []).find(x => String(x.id) === String(id));
+    if (!c) return toast('⚠️ الكود غير موجود');
+    proCouponForm = {
+        id: c.id, code: c.code, kind: c.kind, value: String(c.value),
+        min: String(c.min_subtotal || 0),
+        maxUses: c.max_uses ? String(c.max_uses) : '',
+        perCustomer: c.max_uses_per_customer ? String(c.max_uses_per_customer) : '',
+        expires: c.expires_at ? String(c.expires_at).slice(0, 10) : '',
+        note: c.note || ''
+    };
+    proCouponsRender();
+}
+
+function proCouponCancel() { proCouponForm = null; proCouponsRender(); }
+
+/** تعديل حقل في النموذج — بلا إعادة رسم (حتى لا يفقد المستخدم مؤشر الكتابة) */
+function proCouponSet(k, v) {
+    if (!proCouponForm) return;
+    proCouponForm[k] = v;
+    if (k === 'kind') proCouponsRender();   // الوحيد الذي يغيّر التسميات
+}
+
+async function proCouponSave() {
+    const f = proCouponForm;
+    if (!f) return;
+    if (proPreview) return toast('🔍 وضع المعاينة — لا تُحفظ الأكواد');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 حفظ الأكواد يحتاج اتصالًا بالسحابة');
+
+    const code = String(f.code || '').trim().toUpperCase();
+    const value = parseFloat(f.value);
+    if (!/^[A-Z0-9_-]{3,32}$/.test(code)) return toast('✍️ الكود 3–32 حرفًا إنجليزيًا/أرقامًا (مثل BACK20)', 5000);
+    if (!(value > 0)) return toast('✍️ اكتب قيمة خصم أكبر من صفر');
+    if (f.kind === 'percent' && value > 100) return toast('✍️ النسبة لا تتجاوز 100%');
+
+    try {
+        const { error } = await sb.rpc('admin_coupon_upsert', {
+            p_id: f.id || null,
+            p_code: code,
+            p_kind: f.kind === 'amount' ? 'amount' : 'percent',
+            p_value: value,
+            p_min_subtotal: parseFloat(f.min) || 0,
+            p_max_uses: f.maxUses ? parseInt(f.maxUses, 10) : null,
+            p_max_uses_per_customer: f.perCustomer ? parseInt(f.perCustomer, 10) : null,
+            p_expires_at: f.expires ? new Date(f.expires + 'T23:59:59').toISOString() : null,
+            p_note: f.note || null
+        });
+        if (error) return toast(proFriendlyErr(error), 6000);
+        logAction(f.id ? 'تعديل كود خصم' : 'إنشاء كود خصم', code);
+        toast('✅ تم حفظ الكود: ' + code);
+        proCouponForm = null;
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) {
+        toast(proFriendlyErr(e), 5000);
+    }
+}
+
+async function proCouponToggle(id, makeActive) {
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحفظ إيقاف الأكواد');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 إدارة الأكواد تحتاج اتصالًا بالسحابة');
+    try {
+        const { error } = await sb.rpc('admin_coupon_toggle', { p_id: parseInt(id, 10), p_active: !!makeActive });
+        if (error) return toast(proFriendlyErr(error), 5000);
+        toast(makeActive ? '▶️ تم تفعيل الكود' : '⏸️ تم إيقاف الكود');
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) { toast(proFriendlyErr(e), 5000); }
+}
+
+async function proCouponDelete(id, code) {
+    if (proPreview) return toast('🔍 وضع المعاينة — لا يُحذف شيء');
+    if (typeof cloudReady !== 'function' || !cloudReady()) return toast('📡 إدارة الأكواد تحتاج اتصالًا بالسحابة');
+    if (!confirm('حذف الكود «' + (code || '') + '»؟\nسجل استخداماته سيُحذف معه، والطلبات تبقى كما هي.')) return;
+    try {
+        const { error } = await sb.rpc('admin_coupon_delete', { p_id: parseInt(id, 10) });
+        if (error) return toast(proFriendlyErr(error), 5000);
+        logAction('حذف كود خصم', code || id);
+        toast('🗑️ تم حذف الكود');
+        await proLoadCoupons(true);
+        proCouponsRender();
+    } catch (e) { toast(proFriendlyErr(e), 5000); }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

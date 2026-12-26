@@ -164,7 +164,8 @@ function vArgs() {
             </div>
             <div class="hero-visual">
               <div class="blob">📚</div>
-              <div class="float-card fc1"><span class="ic">🚚</span><div><b>توصيل سريع</b><small>خلال 24 ساعة</small></div></div>
+              <!-- 🏬 2026-12-26: كانت «توصيل سريع/خلال 24 ساعة» — لا توصيل بعد الآن -->
+              <div class="float-card fc1"><span class="ic">🏬</span><div><b>استلام من المحل</b><small>بلا مصاريف شحن</small></div></div>
             <!-- 🔒 T4.1: حُذفت بطاقة تقييمات وعملاء بأرقام غير حقيقية.
                  الأرقام الحقيقية موجودة في hero-stats وهي محسوبة من بياناتك. -->
 
@@ -173,7 +174,8 @@ function vArgs() {
         <section class="landing-section" id="landing-features">
           <div class="landing-head"><span class="tag">لماذا نحن</span><h2>ما يميز 2M-Stor</h2><p>تجربة تسوّق سلسة من البداية حتى وصول طلبك</p></div>
           <div class="features">
-            <div class="feature"><div class="icon">🚚</div><h3>توصيل سريع</h3><p>نوصل طلبك خلال 24 ساعة في جميع المناطق.</p></div>
+            <!-- 🏬 2026-12-26: كانت «توصيل سريع — خلال 24 ساعة في جميع المناطق» -->
+            <div class="feature"><div class="icon">🏬</div><h3>استلام من المحل</h3><p>اطلب أونلاين واستلم من المحل — بلا مصاريف شحن.</p></div>
             <div class="feature"><div class="icon">💰</div><h3>أسعار منافسة</h3><p>أفضل الأسعار مع عروض وخصومات مستمرة.</p></div>
             <div class="feature"><div class="icon">✅</div><h3>جودة مضمونة</h3><p>منتجات أصلية 100% من علامات موثوقة.</p></div>
             <div class="feature"><div class="icon">🔄</div><h3>إرجاع سهل</h3><p>سياسة إرجاع مرنة خلال 14 يوماً.</p></div>
@@ -536,12 +538,10 @@ function vArgs() {
       // مع تغيّر المخزون. النظام لا يجمع تقييمات، فنقول ذلك بدل تلفيق رقم.
       const ratingNote = '<span style="color:var(--text-muted);font-size:0.82rem">💬 لا تُعرض تقييمات — النظام لا يجمعها</span>';
       // 🏪 T4.2: الشحن والضريبة من الإعدادات (كانا «500 ج.م» و«يشمل الضريبة» ثابتين)
-      const shipFee = parseFloat(settings.shipping) || 0;
-      const freeOver = parseFloat(settings.freeShip) || 0;
       const taxPct = parseFloat(settings.tax) || 0;
-      const shipLine = freeOver > 0
-        ? '🚚 شحن مجاني فوق ' + fmt(freeOver) + ' ج.م' + (shipFee > 0 ? ' — وإلا ' + fmt(shipFee) + ' ج.م' : '')
-        : (shipFee > 0 ? '🚚 مصاريف الشحن ' + fmt(shipFee) + ' ج.م' : '🚚 بلا مصاريف شحن');
+      // 🏬 2026-12-26: لا توصيل — السطر يقول الاستلام من المحل دائمًا (الشحن 0 على السيرفر)
+      // (shipFee/freeOver تُركت للقراءة فقط لبقية الواجهة القديمة — لم تعد تُعرض للعميل)
+      const shipLine = '🏬 الاستلام من المحل — بلا مصاريف شحن';
       const taxLine = taxPct > 0 ? '🧾 تُضاف ضريبة ' + taxPct + '% عند إتمام الطلب' : '🧾 لا ضريبة مضافة';
       // ⚖️ T4.3: نفس نص سياسة الإرجاع المعروض في الصفحات القانونية
       const returnLine = properReturnText();
@@ -639,13 +639,11 @@ function vArgs() {
     }
     function cartTotals() {
         const subtotal = cartSubtotal();
-        const dEl = document.getElementById('cart-discount');
+        // 🔒 2026-12-26: أُزيل «الخصم اليدوي» نهائيًا.
+        //    كان حقلاً نصًّا حرًّا (id=cart-discount) يقرأ منه هذا الحساب أي مبلغ أو نسبة
+        //    يكتبها العميل — بما فيها 100% فيصبح الإجمالي صفرًا — وكان يُلغي الكوبون
+        //    إن امتلأ. الخصم الآن من كود الكوبون فقط، والقاعدة تتحقق منه على السيرفر.
         let discount = 0;
-        if (dEl && dEl.value && dEl.value.trim()) {
-            const dv = dEl.value.trim();
-            if (dv.endsWith('%')) discount = subtotal * (parseFloat(dv) || 0) / 100;
-            else discount = parseFloat(dv) || 0;
-        }
         // 🔧 T3.5: الكوبون ونسبته من الإعدادات (كانا مكتوبين في الكود)
         const cCode = String(settings.couponCode || '').trim().toUpperCase();
         const cPct = parseFloat(settings.couponPct) || 0;
@@ -654,13 +652,12 @@ function vArgs() {
             (coupon && coupon.value.trim().toUpperCase() === cCode) ||
             (localStorage.getItem('al_sayed_coupon') || '').toUpperCase() === cCode
         );
-        if (usedCoupon && (!dEl || !dEl.value.trim())) discount = subtotal * cPct / 100;
+        if (usedCoupon) discount = subtotal * cPct / 100;
         discount = Math.max(0, Math.min(discount, subtotal));
         const tax = (subtotal - discount) * (settings.tax || 0) / 100;
         // 🔧 T3.5: الشحن من الإعدادات بدل 200/20 المكتوبتين
-        const shipFee = (parseFloat(settings.shipping) || 0);
-        const freeOver = (parseFloat(settings.freeShip) || 0);
-        const shipping = subtotal <= 0 ? 0 : (freeOver > 0 && subtotal >= freeOver ? 0 : shipFee);
+        // 🏬 2026-12-26: لا توصيل ⇒ الشحن صفر دائمًا (والسيرفر يفعل الشيء نفسه لطلبات pickup)
+        const shipping = 0;
         return { subtotal: subtotal, discount: discount, tax: tax, shipping: shipping, total: subtotal - discount + tax + shipping };
     }
     function recalcCart() {
@@ -734,14 +731,12 @@ function vArgs() {
                 '</div>';
         });
         // 🔧 T3.5: من الإعدادات
-        const _shipFee = (parseFloat(settings.shipping) || 0);
-        const _freeOver = (parseFloat(settings.freeShip) || 0);
-        let shipping = (total > 0 && !(_freeOver > 0 && total >= _freeOver)) ? _shipFee : 0;
+        const shipping = 0;   // 🏬 2026-12-26: استلام من المحل فقط — لا مصاريف شحن
         let _couponApplied = !!settings.couponCode && (localStorage.getItem('al_sayed_coupon') || '').toUpperCase() === String(settings.couponCode).toUpperCase();
         let linesHtml = html;
         // نبني ملخص الطلب مع شحن وكوبون
         let summaryHtml='';
-        if (can('invoice')) {
+        if (isStaff()) {
             summaryHtml =
                 '<div class="summary">' +
                     '<h3>ملخص الطلب</h3>' +
@@ -755,7 +750,6 @@ function vArgs() {
                         '<div class="ct-row"><span>الشحن</span><span id="cart-shipping">'+(shipping ? fmt(shipping)+' ج.م' : 'مجاني')+'</span></div>' +
                         '<div class="ct-row' + (settings.tax > 0 ? '' : ' style="display:none"') + '"><span>الضريبة' + (settings.tax > 0 ? ' (' + settings.tax + '%)' : '') + '</span><span id="cart-tax-val">—</span></div>' +
                     '</div>' +
-                    '<div class="form-group" style="margin-top:10px"><label>🏷️ خصم إضافي (ج.م أو %)</label><input type="text" id="cart-discount" placeholder="0" ' + pAct("recalcCart", [], "input") + '></div>' +
                     '<div class="cart-total-row" style="margin-top:0;border:none;padding-top:6px"><span>الإجمالي النهائي</span><span id="cart-total-val">—</span></div>' +
                     '<div class="modal-actions" style="justify-content:space-between;margin-top:10px">' +
                         '<button class="btn btn-outline" ' + pAct("clearCart", [], "click") + '>🗑️ إفراغ</button>' +
@@ -766,15 +760,16 @@ function vArgs() {
             summaryHtml =
                 '<div class="summary"><h3>ملخص الطلب</h3>' +
                 '<div class="ct-row"><span>المجموع الفرعي</span><span>'+fmt(total)+' ج.م</span></div>' +
-                '<div class="ct-row"><span>الشحن</span><span>'+(shipping ? fmt(shipping)+' ج.م' : 'مجاني')+'</span></div>' +
-                '<div class="ct-row" style="font-weight:900;color:var(--primary)"><span>الإجمالي</span><span>'+fmt(total+shipping)+' ج.م</span></div>' +
-                '<div style="text-align:center;margin-top:14px;font-size:0.85rem;font-weight:800;color:var(--text-muted)">👷 أكمل عملية الشراء عند العامل لطباعة الفاتورة</div>' +
+                // 🏬 2026-12-26: لا توصيل — الاستلام من المحل بلا مصاريف شحن
+                '<div class="ct-row"><span>الاستلام</span><span>من المحل · مجاني</span></div>' +
+                '<div class="ct-row" style="font-weight:900;color:var(--primary)"><span>الإجمالي</span><span>'+fmt(total)+' ج.م</span></div>' +
+                '<div style="text-align:center;margin-top:14px;font-size:0.85rem;font-weight:800;color:var(--text-muted)">💵 الدفع كاش عند الاستلام من المحل</div>' +
                 '<div class="modal-actions" style="justify-content:center;margin-top:12px"><button class="btn btn-outline" ' + pAct("clearCart", [], "click") + '>🗑️ تفريغ السلة</button></div>' +
                 '</div>';
         }
         html = '<div class="cart-layout"><div class="cart-lines">'+linesHtml+'</div>'+summaryHtml+'</div>';
         body.innerHTML = html;
-        if (can('invoice')) recalcCart();
+        if (isStaff()) recalcCart();
     }
     function clearCart() {
         if (!confirm('إفراغ السلة بالكامل؟')) return;
@@ -861,7 +856,8 @@ function vArgs() {
     }
 
     function createInvoiceFromCart() {
-        if (!can('invoice')) return toast('⚠️ لا تملك صلاحية إنشاء الفواتير');
+        // 🔒 2026-12-26: كان can('invoice') والعميل يملكها في ROLE_PERMS → أي زائر ينشئ فواتير.
+        if (!isStaff()) return toast('⚠️ إنشاء الفواتير للعاملين فقط');
         if (invoiceCart.length === 0) return toast('⚠️ السلة فارغة');
         const items = [];
         let total = 0;
@@ -932,7 +928,7 @@ function vArgs() {
                 '<div class="receipt-copy" style="padding:10px 0">' +
                     '<div style="text-align:center;margin-bottom:10px"><div style="font-size:1.6rem;margin-bottom:2px">🧾</div><h2 style="font-size:1.3rem;margin:0">' + esc(settings.store) + '</h2>' +
                     (settings.address ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:2px">' + esc(settings.address) + '</div>' : '') +
-                    (settings.phone ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:1px">📞 ' + esc(settings.phone) + '</div>' : '') +
+                    (waNumber(settings.phone) ? '<div style="color:var(--text-muted);font-size:0.75rem;margin-top:1px">📞 ' + esc(settings.phone) + '</div>' : '') +
                     '<div style="color:var(--text-muted);font-size:.78rem;margin-top:6px"><b>'+copyLabel+'</b> • فاتورة ' + invNo + '</div>' +
                     '<div style="color:var(--text-muted);font-size:.75rem;margin-top:2px" title="'+esc(inv.date)+'">📅 ' + esc(dtFull) + ' • 👤 ' + esc(inv.customer) + '</div>' +
                     '<div style="color:var(--text-muted);font-size:.72rem;margin-top:1px">البائع: ' + esc(inv.user || '—') + ' • ' + esc(inv.status||'قيد المعالجة') + '</div></div>' +
@@ -1030,6 +1026,9 @@ function vArgs() {
         if (!d) return '';
         if (d.startsWith('00')) d = d.slice(2);
         else if (d.startsWith('0')) d = '20' + d.slice(1);
+        // 🚫 2026-12-26: رقم مزيّف (نفس الرقم مكرَّرًا ٧ مرات أو أكثر، مثل 01000000000)
+        // لا يُعدّ رقمًا: لا يُعرض للزبون ولا يُفتح عليه واتساب. الصمت أصدق من رقم كاذب.
+        if (/(\d)\1{6,}$/.test(d)) return '';
         return d.length >= 9 ? d : '';
     }
 

@@ -397,8 +397,7 @@ function dragReset(ev, el) {
             '<div class="form-group"><label>شروط الإرجاع الإضافية (اختياري)</label><input type="text" id="set-returnnote" value="' + esc(settings.returnNote || '') + '" placeholder="مثال: بشرط الفاتورة الأصلية"></div>' +
             '<div class="form-group"><label>نسبة الضريبة % (0 = بدون)</label><input type="number" id="set-tax" value="' + settings.tax + '" min="0" max="100" step="0.5"></div>' +
             '<div style="border-top:1px solid var(--border);margin:14px 0 8px;padding-top:10px;font-weight:800;font-size:.85rem">🛒 قواعد البيع (تنطبق على كل الأجهزة)</div>' +
-            '<div class="form-group"><label>مصاريف الشحن (ج.م)</label><input type="number" id="set-shipping" value="' + (parseFloat(settings.shipping) || 0) + '" min="0" step="1"></div>' +
-            '<div class="form-group"><label>شحن مجاني فوق (ج.م) — 0 = بدون</label><input type="number" id="set-freeship" value="' + (parseFloat(settings.freeShip) || 0) + '" min="0" step="10"></div>' +
+            /* 🏬 2026-12-26: حُذف حقل «مصاريف الشحن» و«شحن مجاني فوق» — استلام من المحل فقط ⇒ لا شحن */
             '<div class="form-group"><label>كود الخصم (فاضي = بدون كوبون)</label><input type="text" id="set-coupon" value="' + esc(String(settings.couponCode || '')) + '" style="direction:ltr;text-align:left" placeholder="مثال: 2M10"></div>' +
             '<div class="form-group"><label>نسبة خصم الكوبون %</label><input type="number" id="set-couponpct" value="' + (parseFloat(settings.couponPct) || 0) + '" min="0" max="100" step="1"></div>' +
             // 📦 T3.3: نموذج المخزون
@@ -430,14 +429,21 @@ function dragReset(ev, el) {
         document.getElementById('modal').style.display = 'flex';
     }
     function saveSettingsForm() {
+        // 🚫 2026-12-26: لا نحفظ رقمًا مزيّفًا (نفس الرقم مكرَّرًا مثل 01000000000).
+        // إما رقم حقيقي، أو اتركه فارغًا (فنُخفي الهاتف وواتساب بدل عرض رقم كاذب).
+        const phoneRaw = document.getElementById('set-phone').value.trim();
+        if (phoneRaw && /(\d)\1{6,}$/.test(phoneRaw.replace(/\D/g, ''))) {
+            return toast('✍️ هذا الرقم مزيّف (أرقام مكرَّرة). اكتب رقم المحل الحقيقي أو اتركه فارغًا.');
+        }
         settings.store = document.getElementById('set-store').value.trim() || '2M-Stor';
         settings.address = document.getElementById('set-address').value.trim();
         settings.phone = document.getElementById('set-phone').value.trim();
         settings.footer = document.getElementById('set-footer').value.trim();
         settings.tax = parseFloat(document.getElementById('set-tax').value) || 0;
         // 🔧 T3.5: قواعد البيع
-        settings.shipping   = parseFloat(document.getElementById('set-shipping').value) || 0;
-        settings.freeShip   = parseFloat(document.getElementById('set-freeship').value) || 0;
+        // 🏬 2026-12-26: لم يبقَ حقل شحن في الواجهة — نثبّت القيم على صفر (استلام من المحل فقط)
+        settings.shipping   = 0;
+        settings.freeShip   = 0;
         settings.couponCode = String(document.getElementById('set-coupon').value || '').trim().toUpperCase();
         settings.couponPct  = parseFloat(document.getElementById('set-couponpct').value) || 0;
         // 📦 T3.3: نموذج المخزون

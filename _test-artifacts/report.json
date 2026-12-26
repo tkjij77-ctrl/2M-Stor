@@ -1,0 +1,299 @@
+{
+  "console": [
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "fresh",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] HapticFeedback is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] HapticFeedback is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "warning",
+      "text": "[Telegram.WebApp] HapticFeedback is not supported in version 6.0"
+    },
+    {
+      "tag": "shop",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 400 ()"
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "track",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "admin",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 ()"
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "mobile",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "Multiple GoTrueClient instances detected in the same browser context. It is not an error, but this should be avoided as it may produce undefined behavior when used concurrently under the same storage key."
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Changing swipes behavior is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Header color is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Background color is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "[Telegram.WebApp] Closing confirmation is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "warning",
+      "text": "[Telegram.WebApp] BackButton is not supported in version 6.0"
+    },
+    {
+      "tag": "pwa",
+      "type": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 (File not found)"
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": [],
+  "runs": {
+    "fresh": {
+      "title": "2M-Stor - إدارة المخزون والمبيعات",
+      "metaTags": 1,
+      "jsonLd": 0,
+      "cards": 24,
+      "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ آل السيد كل ما تحتاجه في مكان واحد 30 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل سياسة إرجاع واضحة 💬 دعم مباشر 01000000000 📲 ثبّت ",
+      "telLinks": 0,
+      "waLinks": 0
+    },
+    "shop": {
+      "injected": {
+        "cats": 5,
+        "items": 227
+      },
+      "cards": 56,
+      "addBtns": 56,
+      "banners": 1,
+      "trustCards": 4,
+      "sectionsHead": 8,
+      "announce": null,
+      "homeText": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ متجر آل السيد كل ما تحتاجه في مكان واحد 204 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل إرجاع خلال 14 يوم 💬 دعم مباشر 01012345678 📲 ثبّت التطبيق على جهازك يفتح أسرع ويعمل أوفلاين بضغطة واحدة تثبيت ✕ 📂 تسوّق حسب القسم كل الأقسام ← ",
+      "badgeAfterAdd": "3",
+      "cartText": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ متجر آل السيد كل ما تحتاجه في مكان واحد 204 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل إرجاع خلال 14 يوم 💬 دعم مباشر 01012345678 📲 ثبّت التطبيق على جهازك يفتح أسرع ويعمل أوفلاين بضغطة واحدة تثبيت ✕ 📂 تسوّق حسب القسم كل الأقسام ← 📦 مستحضرات التجميل والعناية 40 منتج 📦 الإكسسوارا",
+      "cartLines": 0,
+      "checkoutOpened": true,
+      "noDeliveryFields": true,
+      "pickupShown": true,
+      "codOnlyShown": true,
+      "checkoutText": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ متجر آل السيد كل ما تحتاجه في مكان واحد 204 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل إرجاع خلال 14 يوم 💬 دعم مباشر 01012345678 📲 ثبّت التطبيق على جهازك يفتح أسرع ويعمل أوفلاين بضغطة واحدة تثبيت ✕ 📂 تسوّق حسب القسم كل الأقسام ← 📦 مستحضرات التجميل والعناية 40 منتج 📦 الإكسسوارات والساعات 40 منتج 📦 الأدوات المكتبية والمدرسية 69 منتج 📦 ألعاب الأطفال والترفيه 11 منتج 📦 أدوات منزلية وخياطة 44 منتج 🏆 الأكثر مبيعًا عرض الكل ← ",
+      "afterSubmit": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ متجر آل السيد كل ما تحتاجه في مكان واحد 204 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل إرجاع خلال 14 يوم 💬 دعم مباشر 01012345678 📲 ثبّت التطبيق على جهازك يفتح أسرع ويعمل أوفلاين بضغطة واحدة تثبيت ✕ 📂 تسوّق حسب القسم كل الأقسام ← 📦 مستحضرات التجميل والعناية 40 منتج 📦 الإكسسوارات والساعات 40 منتج 📦 الأدوات المكتبية والمدرسية 69 منتج 📦 ألعاب الأطفال والترفيه 11 منتج 📦 أدوات منزلية وخياطة 44 منتج 🏆 الأكثر مبيعًا عرض الكل ← 🤍 📦 بودرة حريمي فاخرة 100 - 150 ج.م متوفر ✅ 🛒 + إضافة للسلة 🤍 📦 جل للشعر الكيس 2 ج.م متوفر ✅ 🛒",
+      "localInvoices": [],
+      "outbox": "ReferenceError: outboxStatus is not defined"
+    },
+    "tracking": {
+      "url": "http://localhost:8080/?order=FAKETOKEN",
+      "token": null,
+      "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل حسابي 🔓 تسجيل الدخول ❤️ 🌙 ☰ ✨ آل السيد كل ما تحتاجه في مكان واحد 30 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل سياسة إرجاع واضحة 💬 دعم مباشر 01000000000 📲 ثبّت التطبيق على جهازك يفتح أسرع ويعمل أوفلاين بضغطة واحدة تثبيت ✕ 📂 تسوّق حسب القسم كل الأقسام ← 📦 الإكسسوارات والساعات 1 منتج 📦 الأدوات المكتبية والمد"
+    },
+    "admin": {
+      "overviewText": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما تحتاجه في مكان واحد 204 منتج متاح الآن · استلام من المحل تسوّق الآن ← 🛍️ 🏬 استلام من المحل بدون مصاريف شحن 💵 دفع عند الاستلام كاش عند استلام الطلب 🔄 إرجاع سهل إرجاع خلال 14 يوم 💬 دعم مباشر 01012345678 📲 ثبّت التطبيق على جهازك يفتح أسرع",
+      "navCount": 28,
+      "views": {
+        "orders": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        },
+        "products": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        },
+        "categories": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        },
+        "banners": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        },
+        "customers": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        },
+        "settings": {
+          "res": "ok",
+          "text": "📦 2M-Stor الرئيسية المتجر من نحن تواصل الطلبات 🛡️ مدير (معاينة) ❤️ 🔒 🌙 🖥️ لوحة التحكم ☰ 227 إجمالي 0 منخفض 23 نافذ 💰0 مبيعات اليوم ✨ متجر آل السيد كل ما ت"
+        }
+      }
+    },
+    "mobile": {
+      "cards": 56,
+      "overflowPx": 0,
+      "fabVisible": true
+    },
+    "pwa": {
+      "sw": 1,
+      "scope": "http://localhost:8080/",
+      "manifest": "http://localhost:8080/manifest.json"
+    },
+    "notFound": {
+      "status": 404
+    }
+  }
+}

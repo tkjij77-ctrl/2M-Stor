@@ -19,7 +19,11 @@ const config = [
     "supabase/functions/**",
     // 🧪 سكربتات تشخيص/جولة مؤقتة (تبدأ بـ_) كانت تُفشل `npm run lint` في CI
     // وهي ليست جزءًا من التطبيق ولا تُستدعى من أي مكان.
-    "scripts/_*.js"] },
+    "scripts/_*.js",
+    // 🧪 2026-12-26: مجلد لقطات/اختبارات المتصفح (_test-artifacts) — سكربتات Playwright
+    // تُشغَّل يدويًا على خادم محلي، وليست جزءًا من التطبيق ولا من الحزمة المنشورة.
+    // (نفس منطق scripts/_*.js: تُشغَّل بـnode --check وباختباراتها الخاصة، لا بـeslint.)
+    "_test-artifacts/**"] },
   ...compat.extends("next/core-web-vitals", "next/typescript"),
 
   // ملفات CommonJS حقًّا (سكربتات Node · next.config.js · service worker):

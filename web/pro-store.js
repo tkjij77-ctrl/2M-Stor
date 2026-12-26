@@ -228,7 +228,8 @@ function proBannersHtml() {
                 '<div class="pro-banner-content">' +
                     '<span class="pro-banner-tag">✨ ' + esc(settings.store || 'متجرنا') + '</span>' +
                     '<div class="pro-banner-title">كل ما تحتاجه في مكان واحد</div>' +
-                    '<div class="pro-banner-sub">' + total + ' منتج متاح الآن · توصيل سريع لكل المحافظات</div>' +
+                    // 🏬 2026-12-26: لا توصيل — الاستلام من المحل (كان: توصيل سريع لكل المحافظات)
+                    '<div class="pro-banner-sub">' + total + ' منتج متاح الآن · استلام من المحل</div>' +
                     '<button class="pro-banner-cta">تسوّق الآن ←</button>' +
                 '</div>' +
                 '<div class="pro-banner-art">🛍️</div>' +
@@ -343,12 +344,12 @@ function proCatCirclesHtml() {
 }
 
 function proTrustHtml() {
-    const shipFee = proNum(settings.shipping), freeOver = proNum(settings.freeShip);
-    const shipTxt = freeOver > 0 ? ('شحن مجاني فوق ' + fmt(freeOver) + ' ج') : (shipFee > 0 ? (fmt(shipFee) + ' ج للشحن') : 'شحن مجاني');
+    // 🏬 2026-12-26: لا توصيل ولا شحن — البطاقات صارت تخصّ الاستلام من المحل والدفع النقدي
+    const shipTxt = 'بدون مصاريف شحن';
     const retTxt = proNum(settings.returnDays) > 0 ? ('إرجاع خلال ' + proNum(settings.returnDays) + ' يوم') : 'سياسة إرجاع واضحة';
     return '<div class="pro-trust-row">' +
-        '<div class="pro-trust-card"><span class="pro-trust-ic">🚚</span><div><b>توصيل سريع</b><small>' + esc(shipTxt) + '</small></div></div>' +
-        '<div class="pro-trust-card"><span class="pro-trust-ic">💳</span><div><b>دفع مرن</b><small>عند الاستلام أو تحويل</small></div></div>' +
+        '<div class="pro-trust-card"><span class="pro-trust-ic">🏬</span><div><b>استلام من المحل</b><small>' + esc(shipTxt) + '</small></div></div>' +
+        '<div class="pro-trust-card"><span class="pro-trust-ic">💵</span><div><b>دفع عند الاستلام</b><small>كاش عند استلام الطلب</small></div></div>' +
         '<div class="pro-trust-card"><span class="pro-trust-ic">🔄</span><div><b>إرجاع سهل</b><small>' + esc(retTxt) + '</small></div></div>' +
         '<div class="pro-trust-card"><span class="pro-trust-ic">💬</span><div><b>دعم مباشر</b><small>' + (settings.phone ? esc(settings.phone) : 'تواصل معنا') + '</small></div></div>' +
     '</div>';
@@ -392,8 +393,10 @@ function proRenderHome() {
             '<div class="landing-head"><span class="tag">لماذا نحن</span><h2>' + esc(settings.store || 'متجرنا') + '</h2>' +
             '<p>' + esc(settings.desc || '') + '</p></div>' +
             '<div class="features">' +
-                '<div class="feature"><div class="icon">🚚</div><h3>توصيل لكل المحافظات</h3><p>اطلب أونلاين وتابع طلبك لحظة بلحظة برمز التتبّع.</p></div>' +
-                '<div class="feature"><div class="icon">🔒</div><h3>دفع آمن وواضح</h3><p>' + (proNum(settings.payVodafone) || settings.payInstapay ? 'الدفع عند الاستلام أو تحويل فودافون كاش / إنستاباي.' : 'الدفع عند الاستلام مع إيصال موثّق لكل طلب.') + '</p></div>' +
+                // 🏬 2026-12-26: كانت «توصيل لكل المحافظات» — وعد لا ننفّذه بعد إلغاء التوصيل
+                '<div class="feature"><div class="icon">🏬</div><h3>استلام من المحل</h3><p>اطلب أونلاين وتابع طلبك برمز التتبّع، واستلمه من المحل دون مصاريف شحن.</p></div>' +
+                // 💵 2026-12-26: طريقة الدفع الوحيدة الآن = كاش عند الاستلام
+                '<div class="feature"><div class="icon">💵</div><h3>الدفع عند الاستلام</h3><p>تدفع كاش عند استلام طلبك من المحل — بلا تحويل ولا رسوم إضافية.</p></div>' +
                 '<div class="feature"><div class="icon">💎</div><h3>منتجات أصلية</h3><p>كل صنف نعرضه موجود فعليًا في المخزن ومحدّث لحظيًا.</p></div>' +
                 '<div class="feature"><div class="icon">📞</div><h3>خدمة عملاء</h3><p>' + (settings.phone ? ('اتصل بنا: ' + esc(settings.phone)) : 'تواصل معنا من صفحة المتجر.') + '</p></div>' +
             '</div>' +
