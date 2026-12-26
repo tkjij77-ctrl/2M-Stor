@@ -317,7 +317,7 @@ export async function rpc(token, fn, args, c = cfg()) {
   });
   const text = await res.text();
   let body;
-  try { body = text ? JSON.parse(text) : null; } catch (e) { body = { raw: text }; }
+  try { body = text ? JSON.parse(text) : null; } catch { body = { raw: text }; }
   if (!res.ok) {
     const msg = (body && (body.message || body.hint || body.details)) || `${res.status}`;
     const e = new Error(msg);

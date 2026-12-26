@@ -4,7 +4,7 @@
 //  لذلك نختبر: التحليل · التقنيع · تحديد الفترة · خطة الجرد · صياغة الخرج.
 // ═══════════════════════════════════════════════════════════════════════════
 import { describe, it, expect } from "vitest";
-// @ts-ignore — ملف .mjs بلا تعريفات أنواع؛ allowJs يمنحه استنتاجًا كافيًا
+// ملاحظة: ملف .mjs بلا تعريفات أنواع — `allowJs` يمنحه استنتاجًا كافيًا، فلا حاجة لتوجيه ts.
 import {
   num, money, maskPhone, isoDate, parseArgs, resolveRange, parseCountsCsv,
   planStockFix, payLabel, salesLines, dashLines, stockTakeLines, orderLines,
