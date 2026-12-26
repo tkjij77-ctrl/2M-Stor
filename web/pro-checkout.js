@@ -18,6 +18,7 @@ function proCloseCheckoutShop() {
 let proCheckoutForm = null;
 let proCheckoutBusy = false;
 let proOrigRenderCartFn = null;
+let proOrigOpenCartFn = null;
 
 const PRO_CITIES = ['القاهرة', 'الجيزة', 'الإسكندرية', 'الدقهلية', 'الشرقية', 'المنوفية', 'الغربية', 'كفر الشيخ',
     'البحيرة', 'دمياط', 'بورسعيد', 'الإسماعيلية', 'السويس', 'شمال سيناء', 'جنوب سيناء', 'الفيوم', 'بني سويف',
@@ -30,12 +31,13 @@ function proCheckoutDefault() {
     return {
         name: saved.name || tgName || (sessionUser && sessionRole === 'customer' ? sessionUser : ''),
         phone: saved.phone || '',
-        fulfillment: 'delivery',
-        city: saved.city || 'الدقهلية',
-        area: saved.area || '',
-        address: saved.address || '',
+        // 🏬 2026-12-26: الاستلام من المحل فقط (قرار المالك) — لا توصيل ولا ملاحظات
+        fulfillment: 'pickup',
+        city: '',
+        area: '',
+        address: '',
         notes: '',
-        payment: 'cod',
+        payment: 'cod',   // 💵 الدفع عند الاستلام فقط
         receipt: '',
         coupon: ''
     };
@@ -47,38 +49,12 @@ function proCheckoutReset() {
 // ═══════════════════════════════════════════════════════════════════════════
 //  1) شريط الشحن المجاني داخل السلة + زر إتمام الطلب أونلاين
 // ═══════════════════════════════════════════════════════════════════════════
-function proFreeShipBarHtml(subtotal) {
-    const freeOver = proNum(settings.freeShip);
-    if (freeOver <= 0) return '';
-    const remain = Math.max(0, freeOver - subtotal);
-    const pct = Math.min(100, Math.round(subtotal / freeOver * 100));
-    return '<div class="pro-freeship">' +
-        '<div class="pro-freeship-txt"><span>' + (remain > 0 ? ('🚚 أضف بـ <b style="color:var(--primary)">' + fmt(remain) + ' ج.م</b> لتحصل على شحن مجاني') : '🎉 <b style="color:var(--success)">مبروك! شحن مجاني على طلبك</b>') + '</span>' +
-        '<span style="color:var(--text-muted);font-size:.75rem">' + fmt(subtotal) + ' / ' + fmt(freeOver) + '</span></div>' +
-        '<div class="pro-freeship-bar"><div class="pro-freeship-fill" style="width:' + pct + '%"></div></div>' +
-    '</div>';
-}
+// 🏬 2026-12-26: حُذفت proFreeShipBarHtml — شريط «شحن مجاني» لا معنى له بعد الاستلام من المحل
 function proEnhanceCart() {
-    const body = document.getElementById('cartBody');
-    if (!body) return;
-    const lines = body.querySelector('.cart-lines');
-    const sub = cartSubtotal();
-    if (lines && !lines.querySelector('.pro-freeship')) {
-        lines.insertAdjacentHTML('afterbegin', proFreeShipBarHtml(sub));
-    } else if (lines) {
-        const old = lines.querySelector('.pro-freeship');
-        if (old) old.outerHTML = proFreeShipBarHtml(sub);
-    }
-    // زر «إتمام الطلب أونلاين» — يعمل للزائر وللعميل معًا
-    const actionsBox = body.querySelector('.modal-actions');
-    if (actionsBox && !body.querySelector('.pro-checkout-cta')) {
-        const cta = document.createElement('div');
-        cta.className = 'pro-checkout-cta';
-        cta.style.cssText = 'margin-top:10px;display:flex;gap:8px;flex-wrap:wrap';
-        cta.innerHTML = '<button class="btn btn-primary" style="flex:1;padding:13px;font-size:.92rem" ' + pAct("proOpenCheckout", [], "click") + '>' +
-            '💳 إتمام الطلب أونلاين ←</button>';
-        body.querySelector('.summary').appendChild(cta);
-    }
+    // 2026-12-26: أُفرغت عمدًا.
+    //  · شريط «الشحن المجاني» لا معنى له بعد الاستلام من المحل (الشحن صفر دائمًا).
+    //  · وزر «إتمام الطلب أونلاين» كان تكرارًا: السلة الآن تفتح صفحة الطلب مباشرة.
+    return;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -134,35 +110,21 @@ function proRenderCheckoutTotals() {
     host.innerHTML =
         '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>المجموع الفرعي</span><span>' + fmt(t.subtotal) + ' ج</span></div>' +
         (t.discount > 0 ? '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:800;padding:4px 0;color:var(--success)"><span>الخصم</span><span>−' + fmt(t.discount) + ' ج</span></div>' : '') +
-        '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>الشحن</span><span>' + (t.pickup ? 'استلام من المحل' : (t.shipping ? fmt(t.shipping) + ' ج' : 'مجاني')) + '</span></div>' +
+        '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>' + (t.pickup ? 'الاستلام' : 'الشحن') + '</span><span>' + (t.pickup ? 'من المحل · مجاني' : (t.shipping ? fmt(t.shipping) + ' ج' : 'مجاني')) + '</span></div>' +
         (t.tax > 0 ? '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>الضريبة</span><span>' + fmt(t.tax) + ' ج</span></div>' : '') +
         '<div style="display:flex;justify-content:space-between;font-size:1rem;font-weight:900;padding:9px 0;border-top:1px solid var(--border);margin-top:5px"><span>الإجمالي</span><span id="proCheckoutGrand">' + fmt(t.total) + ' ج.م</span></div>';
     const sticky = document.getElementById('proCheckoutStickyTotal');
     if (sticky) sticky.textContent = fmt(t.total) + ' ج.م';
+    const hint = document.getElementById('proCouponHint');
+    if (hint) {
+        const typed = String(proCheckoutForm.coupon || '').trim();
+        hint.innerHTML = t.couponApplied
+            ? '<span style="color:var(--success)">✅ تم تطبيق خصم ' + fmt(proNum(settings.couponPct)) + '%</span>'
+            : (typed ? '<span style="color:var(--danger,#c0392b)">❌ الكود غير صحيح</span>' : '');
+    }
 }
 
-function proPayInfoHtml() {
-    const f = proCheckoutForm;
-    if (f.payment === 'cod') {
-        return '<div style="font-size:.8rem;font-weight:700;color:var(--text-muted);background:var(--bg-soft);padding:10px 12px;border-radius:11px">💵 ادفع نقدًا عند استلام الطلب. لا تحتاج لأي تحويل الآن.</div>';
-    }
-    const rows = [];
-    if (settings.payVodafone) rows.push('📱 فودافون كاش: <b style="direction:ltr;display:inline-block">' + esc(settings.payVodafone) + '</b>');
-    if (settings.payInstapay) rows.push('⚡ إنستاباي: <b style="direction:ltr;display:inline-block">' + esc(settings.payInstapay) + '</b>');
-    if (settings.payBank) rows.push('🏦 ' + esc(settings.payBank));
-    if (!rows.length) {
-        rows.push('⚠️ لم تُضَف بيانات التحويل بعد — اختر «الدفع عند الاستلام» أو تواصل مع المتجر' + (settings.phone ? ' على ' + esc(settings.phone) : ''));
-    }
-    return '<div style="font-size:.82rem;font-weight:700;background:var(--bg-soft);padding:11px 13px;border-radius:11px;line-height:2">' + rows.join('<br>') + '</div>' +
-        '<label class="pro-receipt-drop">' +
-            '<input type="file" accept="image/*" style="display:none" ' + pAct("proReceiptPick", [pAct.EVENT], "change") + '>' +
-            (f.receipt
-                ? '<img src="' + esc(f.receipt) + '" style="width:46px;height:46px;object-fit:cover;border-radius:9px">'
-                : '<span style="font-size:1.4rem">🧾</span>') +
-            '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.82rem">' + (f.receipt ? '✅ تم إرفاق الإيصال' : 'أرفق صورة إيصال التحويل') + '</div>' +
-            '<div style="font-size:.72rem;color:var(--text-muted);font-weight:700">' + (f.receipt ? 'اضغط للتغيير' : 'مطلوب لتأكيد الحجز') + '</div></div>' +
-        '</label>';
-}
+// 💵 2026-12-26: حُذفت proPayInfoHtml — كانت تبني بطاقات فودافون كاش/إنستاباي/تحويل بنكي
 function proReceiptPick(ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
@@ -190,84 +152,80 @@ function proRenderCheckout() {
     if (!el) return;
     const f = proCheckoutForm;
     const t = proCheckoutTotals();
-    const catOpts = PRO_CITIES.map(c => '<option value="' + c + '"' + (f.city === c ? ' selected' : '') + '>' + c + '</option>').join('');
-    const choice = (key, val, icon, label, sub) =>
-        '<button class="pro-choice-btn' + (f[key] === val ? ' active' : '') + '" ' + pAct("proCheckoutPick", [('' + key + ''), ('' + val + '')], "click") + '>' +
-        '<span style="font-size:1.05rem">' + icon + '</span><span style="flex:1;min-width:0"><b style="display:block;font-size:.82rem">' + label + '</b>' +
-        (sub ? '<small style="font-size:.68rem;opacity:.75;font-weight:700">' + sub + '</small>' : '') + '</span>' +
-        (f[key] === val ? '<span style="color:var(--primary);font-weight:900">✓</span>' : '') + '</button>';
+    const head = (n, title) => '<div class="pro-step-head"><span class="pro-step-num">' + n + '</span> ' + title + '</div>';
 
+    // ═══════════════════════════════════════════════════════════════════════
+    //  🧾 2026-12-26 — الشكل الجديد (قرار المالك):
+    //   ① ملخص الطلب  ② بياناتك  ③ الاستلام من المحل  ④ الدفع عند الاستلام
+    //  أُزيل من هذه الصفحة: التوصيل للمنزل · المحافظة/المنطقة/العنوان ·
+    //  حقل الملاحظات · فودافون كاش/إنستاباي/تحويل بنكي · شريط الشحن المجاني.
+    // ═══════════════════════════════════════════════════════════════════════
     el.innerHTML =
     '<div style="position:sticky;top:0;z-index:5;background:var(--bg-card);border-bottom:1px solid var(--border);padding:13px 16px;display:flex;align-items:center;gap:10px">' +
         '<button ' + pAct("proCloseCheckout", [], "click") + ' style="background:var(--bg-soft);border:1px solid var(--border);width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:1rem">' + (document.documentElement.dir === 'rtl' ? '→' : '←') + '</button>' +
         '<div style="flex:1"><div style="font-weight:900;font-size:.98rem">إتمام الطلب</div>' +
         '<div style="font-size:.72rem;color:var(--text-muted);font-weight:700">' + cartCount() + ' قطعة · ' + esc(settings.store || '') + '</div></div>' +
-        '<div style="font-weight:900;color:var(--primary);font-size:.95rem" id="proCheckoutStickyTotal">' + fmt(t.total) + ' ج.م</div>' +
+        '<div style="font-weight:900;color:var(--primary);font-size:.95rem">' + fmt(t.total) + ' ج.م</div>' +
     '</div>' +
-    '<div style="max-width:680px;margin:0 auto;padding:16px 16px 120px">' +
-        proFreeShipBarHtml(t.subtotal) +
 
-        // ── الخطوة 1 ──
-        '<div class="pro-step-box">' +
-            '<div class="pro-step-head"><span class="pro-step-num">1</span> بياناتك</div>' +
+    '<div style="max-width:680px;margin:0 auto;padding:16px 16px 130px">' +
+
+        /* ── ① ملخص الطلب ───────────────────────────────────────────── */
+        '<div class="pro-step-box">' + head('🧾', 'ملخص الطلب') +
+            t.items.map(x =>
+                '<div style="display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid var(--border)">' +
+                    '<div style="width:44px;height:44px;border-radius:10px;overflow:hidden;background:var(--bg-soft);display:grid;place-items:center;flex-shrink:0">' +
+                        (x.it.img ? '<img src="' + esc(x.it.img) + '" alt="" style="width:100%;height:100%;object-fit:cover">' : '📦') + '</div>' +
+                    '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.it.n) + '</div>' +
+                    '<div style="font-size:.72rem;color:var(--text-muted);font-weight:700">' + fmt(x.price) + ' ج × ' + x.qty + '</div></div>' +
+                    '<div style="font-weight:900;font-size:.85rem">' + fmt(x.price * x.qty) + ' ج</div>' +
+                '</div>').join('') +
+            '<div style="margin-top:11px">' +
+                '<input type="text" value="' + esc(f.coupon) + '" placeholder="عندك كود خصم؟"' +
+                (settings.couponCode ? '' : '') +
+                ' ' + pAct("proCheckoutSet", ["coupon", pAct.VALUE], "input") +
+                ' style="width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:800;text-align:center">' +
+                '<div id="proCouponHint" style="font-size:.76rem;font-weight:800;margin-top:6px"></div>' +
+            '</div>' +
+            '<div id="proCheckoutTotals" style="margin-top:10px"></div>' +
+        '</div>' +
+
+        /* ── ② بياناتك ──────────────────────────────────────────────── */
+        '<div class="pro-step-box">' + head('1', 'بياناتك') +
             '<div class="form-group" style="margin-bottom:10px"><label>الاسم بالكامل *</label>' +
                 '<input type="text" value="' + esc(f.name) + '" placeholder="مثال: أحمد السيد" ' + pAct("proCheckoutSet", ["name", pAct.VALUE], "input") + '></div>' +
             '<div class="form-group" style="margin-bottom:0"><label>رقم الموبايل *</label>' +
                 '<div class="pro-phone-wrap"><span class="pro-phone-pfx">🇪🇬 +20</span>' +
                 '<input type="tel" inputmode="numeric" maxlength="11" value="' + esc(f.phone) + '" placeholder="01012345678" ' + pAct("proCheckoutSet", ["phone", pAct.VALUE], "input") + '></div>' +
-                '<div style="font-size:.72rem;color:var(--text-muted);font-weight:700;margin-top:5px">سنستخدمه للتواصل وتأكيد الطلب فقط.</div></div>' +
+                '<div style="font-size:.72rem;color:var(--text-muted);font-weight:700;margin-top:5px">سنستخدمه لتأكيد الطلب فقط.</div></div>' +
         '</div>' +
 
-        // ── الخطوة 2 ──
-        '<div class="pro-step-box">' +
-            '<div class="pro-step-head"><span class="pro-step-num">2</span> الاستلام والتوصيل</div>' +
-            '<div class="pro-choice-grid">' +
-                choice('fulfillment', 'delivery', '🚚', 'توصيل للعنوان', proNum(settings.shipping) > 0 ? ('شحن ' + fmt(proNum(settings.shipping)) + ' ج') : 'شحن حسب المنطقة') +
-                choice('fulfillment', 'pickup', '🏬', 'استلام من المحل', 'بلا مصاريف شحن') +
+        /* ── ③ الاستلام من المحل ────────────────────────────────────── */
+        '<div class="pro-step-box">' + head('2', 'الاستلام من المحل') +
+            '<div style="font-weight:700;font-size:.86rem;background:var(--bg-soft);padding:13px;border-radius:12px;line-height:2">' +
+                '🏬 <b>استلم طلبك من المحل</b>' +
+                '<br>📍 ' + esc(settings.address || settings.store || 'المحل') +
+                (settings.phone
+                    ? '<br>📞 <a href="tel:' + esc(settings.phone) + '" style="color:var(--primary);text-decoration:none;display:inline-block">' + esc(settings.phone) + '</a>'
+                    : '') +
+                '<br>🕒 خلال ساعات عمل المحل' +
             '</div>' +
-            (f.fulfillment === 'delivery'
-                ? '<div class="pro-choice-grid">' +
-                    '<div class="form-group"><label>المحافظة</label><select ' + pAct("proCheckoutSet", ["city", pAct.VALUE], "change") + '>' + catOpts + '</select></div>' +
-                    '<div class="form-group"><label>المنطقة / الحي</label><input type="text" value="' + esc(f.area) + '" placeholder="مثال: المشاية السفلية" ' + pAct("proCheckoutSet", ["area", pAct.VALUE], "input") + '></div>' +
-                  '</div>' +
-                  '<div class="form-group"><label>العنوان بالتفصيل *</label><textarea rows="2" placeholder="اسم الشارع · رقم العمارة · الدور · علامة مميزة" ' + pAct("proCheckoutSet", ["address", pAct.VALUE], "input") + ' style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:600;resize:vertical">' + esc(f.address) + '</textarea></div>'
-                : '<div style="font-size:.82rem;font-weight:700;background:var(--bg-soft);padding:11px 13px;border-radius:11px;line-height:1.9">🏬 يمكنك استلام طلبك من: <b>' + esc(settings.address || settings.store || 'المحل') + '</b>' + (settings.phone ? '<br>📞 ' + esc(settings.phone) : '') + '</div>') +
-            '<div class="form-group" style="margin-top:10px;margin-bottom:0"><label>ملاحظات (اختياري)</label>' +
-                '<input type="text" value="' + esc(f.notes) + '" placeholder="مثال: اتصل قبل الوصول" ' + pAct("proCheckoutSet", ["notes", pAct.VALUE], "input") + '></div>' +
+            '<div style="font-size:.74rem;color:var(--text-muted);font-weight:700;margin-top:8px">الاستلام من المحل فقط · بلا مصاريف شحن</div>' +
         '</div>' +
 
-        // ── الخطوة 3 ──
-        '<div class="pro-step-box">' +
-            '<div class="pro-step-head"><span class="pro-step-num">3</span> طريقة الدفع</div>' +
-            '<div class="pro-choice-grid">' +
-                choice('payment', 'cod', '💵', 'الدفع عند الاستلام', 'الأسهل والأكثر أمانًا') +
-                (settings.payVodafone ? choice('payment', 'vodafone', '📱', 'فودافون كاش', 'تحويل فوري') : '') +
-                (settings.payInstapay ? choice('payment', 'instapay', '⚡', 'إنستاباي', 'تحويل فوري') : '') +
-                (settings.payBank ? choice('payment', 'bank', '🏦', 'تحويل بنكي', 'حسب بيانات الحساب') : '') +
+        /* ── ④ الدفع عند الاستلام ───────────────────────────────────── */
+        '<div class="pro-step-box">' + head('3', 'الدفع عند الاستلام') +
+            '<div style="display:flex;align-items:center;gap:11px;background:var(--bg-soft);padding:13px;border-radius:12px">' +
+                '<span style="font-size:1.3rem">💵</span>' +
+                '<div style="flex:1"><div style="font-weight:900;font-size:.86rem">تدفع كاش عند استلام الطلب</div>' +
+                '<div style="font-weight:700;font-size:.72rem;color:var(--text-muted)">لا تحتاج دفعًا أونلاين ولا صورة إيصال</div></div>' +
+                '<span style="color:var(--primary);font-weight:900">✓</span>' +
             '</div>' +
-            proPayInfoHtml() +
-        '</div>' +
-
-        // ── الملخص ──
-        '<div class="pro-step-box">' +
-            '<div class="pro-step-head"><span class="pro-step-num">🧾</span> ملخص الطلب</div>' +
-            t.items.map(x =>
-                '<div style="display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid var(--border)">' +
-                    '<div style="width:38px;height:38px;border-radius:9px;overflow:hidden;background:var(--bg-soft);display:grid;place-items:center;flex-shrink:0">' +
-                        (x.it.img ? '<img src="' + esc(x.it.img) + '" style="width:100%;height:100%;object-fit:cover">' : '📦') + '</div>' +
-                    '<div style="flex:1;min-width:0"><div style="font-weight:800;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(x.it.n) + '</div>' +
-                    '<div style="font-size:.7rem;color:var(--text-muted);font-weight:700">' + fmt(x.price) + ' ج × ' + x.qty + '</div></div>' +
-                    '<div style="font-weight:900;font-size:.82rem">' + fmt(x.price * x.qty) + ' ج</div>' +
-                '</div>').join('') +
-            '<div style="display:flex;gap:7px;margin-top:11px">' +
-                '<input type="text" value="' + esc(f.coupon) + '" placeholder="كود الخصم' + (settings.couponCode ? ' (' + esc(settings.couponCode) + ')' : '') + '" ' + pAct("proCheckoutSet", ["coupon", pAct.VALUE], "input") + ' style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:800;text-align:center">' +
-            '</div>' +
-            (t.couponApplied ? '<div style="font-size:.76rem;font-weight:800;color:var(--success);margin-top:6px">✅ تم تطبيق خصم ' + proNum(settings.couponPct) + '%</div>' : '') +
-            '<div id="proCheckoutTotals" style="margin-top:10px">' + proCheckoutTotalsHtml(t) + '</div>' +
         '</div>' +
 
         '<div style="font-size:.75rem;color:var(--text-muted);font-weight:700;text-align:center;line-height:1.9;margin-top:12px">' +
-            '🔒 بياناتك تُستخدم لتنفيذ طلبك فقط · ' + (proNum(settings.returnDays) > 0 ? ('إمكانية الإرجاع خلال ' + proNum(settings.returnDays) + ' يوم') : 'سياسة الإرجاع موضّحة في صفحة الإرجاع') +
+            '🔒 بياناتك تُستخدم لتنفيذ طلبك فقط · ' +
+            (proNum(settings.returnDays) > 0 ? ('إمكانية الإرجاع خلال ' + proNum(settings.returnDays) + ' يوم') : 'سياسة الإرجاع موضّحة في صفحة الإرجاع') +
         '</div>' +
     '</div>' +
 
@@ -279,13 +237,9 @@ function proRenderCheckout() {
                 (proCheckoutBusy ? '⏳ جاري إرسال الطلب...' : '✅ تأكيد الطلب') + '</button>' +
         '</div>' +
     '</div>';
-}
-function proCheckoutTotalsHtml(t) {
-    return '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>المجموع الفرعي</span><span>' + fmt(t.subtotal) + ' ج</span></div>' +
-        (t.discount > 0 ? '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:800;padding:4px 0;color:var(--success)"><span>الخصم</span><span>−' + fmt(t.discount) + ' ج</span></div>' : '') +
-        '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>الشحن</span><span>' + (t.pickup ? 'استلام من المحل' : (t.shipping ? fmt(t.shipping) + ' ج' : 'مجاني')) + '</span></div>' +
-        (t.tax > 0 ? '<div style="display:flex;justify-content:space-between;font-size:.82rem;font-weight:700;padding:4px 0"><span>الضريبة</span><span>' + fmt(t.tax) + ' ج</span></div>' : '') +
-        '<div style="display:flex;justify-content:space-between;font-size:1rem;font-weight:900;padding:9px 0;border-top:1px solid var(--border);margin-top:5px"><span>الإجمالي</span><span>' + fmt(t.total) + ' ج.م</span></div>';
+
+    // الإجماليات تُرسم بعد الحقن (ونفس الدالة تتولى تحديثها عند تغيير الكوبون)
+    try { proRenderCheckoutTotals(); } catch (e) {}
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -302,8 +256,7 @@ function proValidateCheckout() {
     if (!String(f.name || '').trim() || String(f.name).trim().length < 2) return '✍️ اكتب اسمك بالكامل';
     const phone = proNormalizePhone(f.phone);
     if (!/^01[0-9]{9}$/.test(phone)) return '📞 رقم الموبايل غير صحيح — اكتبه بالصيغة 01012345678';
-    if (f.fulfillment === 'delivery' && String(f.address || '').trim().length < 6) return '📍 اكتب العنوان بالتفصيل للتوصيل';
-    if (f.payment !== 'cod' && !f.receipt) return '🧾 أرفق صورة إيصال التحويل أو اختر الدفع عند الاستلام';
+    // 2026-12-26: لا توصيل ولا إيصال تحويل — الاستلام من المحل والدفع عند الاستلام
     return null;
 }
 
@@ -328,9 +281,9 @@ async function proSubmitOrder() {
     const payload = {
         name: String(f.name).trim(),
         phone: phone,
-        fulfillment: f.fulfillment,
-        city: f.city, area: f.area, address: f.address, notes: f.notes,
-        payment: f.payment,
+        fulfillment: 'pickup',
+        city: '', area: '', address: '', notes: '',
+        payment: 'cod',
         receipt: f.receipt || null,
         coupon: String(f.coupon || '').trim(),
         source: (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) ? 'telegram' : 'web',
@@ -463,7 +416,7 @@ function proAfterOrderSuccess(res, t, isLocal) {
         '🧾 رقم الطلب: #' + String(res.order_no || '').padStart(4, '0') + '%0A' +
         '👤 الاسم: ' + encodeURIComponent(proCheckoutForm.name) + '%0A' +
         '📞 الهاتف: ' + encodeURIComponent(proNormalizePhone(proCheckoutForm.phone)) + '%0A' +
-        (proCheckoutForm.fulfillment === 'delivery' ? ('📍 العنوان: ' + encodeURIComponent((proCheckoutForm.city || '') + ' - ' + (proCheckoutForm.area || '') + ' - ' + (proCheckoutForm.address || '')) + '%0A') : '🏬 استلام من المحل%0A') +
+        '🏬 استلام من المحل%0A' +
         '💰 الإجمالي: ' + encodeURIComponent(fmt(t.total)) + ' ج.م%0A' +
         '🔗 تتبّع الطلب: ' + encodeURIComponent(trackUrl);
     const wa = waNumber(settings.phone);
@@ -608,6 +561,15 @@ function proInitCheckout() {
     renderCart = function () {
         proOrigRenderCartFn();
         try { proEnhanceCart(); } catch (e) {}
+    };
+    // 🛒 2026-12-26: العميل لا يرى صفحة سلة وسيطة — «السلة» تفتح إتمام الطلب فورًا.
+    //    الموظف يبقى على سلة الكاشير (فيها إنشاء الفاتورة).
+    proOrigOpenCartFn = openCart;
+    openCart = function () {
+        try {
+            if (!isStaff() && invoiceCart.length) { proOpenCheckout(); return; }
+        } catch (e) {}
+        proOrigOpenCartFn();
     };
     // رابط تتبّع مباشر: ?order=<token>
     const token = new URLSearchParams(location.search || '').get('order');

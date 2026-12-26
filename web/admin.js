@@ -228,7 +228,9 @@
     const ROLE_PERMS = {
         admin:    { stock: true,  add: true,  edit: true,  del: true,  cats: true,  dash: true,  exp: true,  invoice: true,  history: true,  users: true },
         worker:   { stock: false, add: true,  edit: false, del: false, cats: true,  dash: false, exp: false, invoice: true,  history: true,  users: false },
-        customer: { stock: false, add: false, edit: false, del: false, cats: false, dash: false, exp: false, invoice: true,  history: false, users: false }
+        // 🔒 2026-12-26 (B3): كان invoice:true للعميل ⇒ أي زائر يرى واجهة الكاشير
+        //    (اسم العميل/الخصم/«إنشاء الفاتورة»). إنشاء الفواتير للعامل والمدير فقط.
+        customer: { stock: false, add: false, edit: false, del: false, cats: false, dash: false, exp: false, invoice: false, history: false, users: false }
     };
 
     // 🚫 T-A3/F4 (2026-09-22): حُذفت تجزئة djb2 (hashPass) وطبقة PBKDF2 المحلية

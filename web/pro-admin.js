@@ -1388,21 +1388,12 @@ function proViewSettings() {
         '<div class="form-group"><label>العنوان</label><input type="text" value="' + esc(settings.address || '') + '" ' + pAct("proSetSetting", ["address", pAct.VALUE], "input") + '></div>' +
     '</div>' +
 
+    /* 💵 2026-12-26 (قرار المالك): طريقة الدفع الوحيدة = كاش عند الاستلام.
+       حُذفت بطاقة «طرق الدفع» بالكامل (فودافون كاش · إنستاباي · تحويل بنكي) وحُذف
+       حقلا «مصاريف الشحن» و«شحن مجاني فوق» — لا توصيل ⇒ لا شحن. */
     '<div class="pro-card">' +
-        '<div class="pro-card-head"><h3>💳 طرق الدفع</h3></div>' +
+        '<div class="pro-card-head"><h3>🏷️ الخصومات والضريبة والإرجاع</h3></div>' +
         '<div class="pro-choice-grid">' +
-            '<div class="form-group"><label>📱 فودافون كاش</label><input type="text" value="' + esc(settings.payVodafone || '') + '" ' + pAct("proSetSetting", ["payVodafone", pAct.VALUE], "input") + ' placeholder="010xxxxxxxx" style="direction:ltr;text-align:left"></div>' +
-            '<div class="form-group"><label>⚡ إنستاباي</label><input type="text" value="' + esc(settings.payInstapay || '') + '" ' + pAct("proSetSetting", ["payInstapay", pAct.VALUE], "input") + ' placeholder="name@instapay" style="direction:ltr;text-align:left"></div>' +
-        '</div>' +
-        '<div class="form-group"><label>🏦 تحويل بنكي</label><textarea rows="2" ' + pAct("proSetSetting", ["payBank", pAct.VALUE], "input") + ' placeholder="اسم البنك · رقم الحساب · اسم صاحب الحساب" style="width:100%;padding:11px;border-radius:11px;border:1px solid var(--border);background:var(--bg-body);font-family:inherit;font-weight:600;resize:vertical">' + esc(settings.payBank || '') + '</textarea></div>' +
-        '<div style="font-size:.76rem;color:var(--text-muted);font-weight:700">تظهر هذه البيانات للعميل في خطوة الدفع مع إمكانية إرفاق صورة الإيصال.</div>' +
-    '</div>' +
-
-    '<div class="pro-card">' +
-        '<div class="pro-card-head"><h3>🚚 الشحن والخصومات والضريبة</h3></div>' +
-        '<div class="pro-choice-grid" style="grid-template-columns:1fr 1fr 1fr 1fr">' +
-            '<div class="form-group"><label>مصاريف الشحن</label><input type="number" value="' + proNum(settings.shipping) + '" ' + pAct("proSetSetting", ["shipping", pAct.VALUE], "input") + ' min="0"></div>' +
-            '<div class="form-group"><label>شحن مجاني فوق</label><input type="number" value="' + proNum(settings.freeShip) + '" ' + pAct("proSetSetting", ["freeShip", pAct.VALUE], "input") + ' min="0"></div>' +
             '<div class="form-group"><label>الضريبة %</label><input type="number" value="' + proNum(settings.tax) + '" ' + pAct("proSetSetting", ["tax", pAct.VALUE], "input") + ' min="0"></div>' +
             '<div class="form-group"><label>أيام الإرجاع</label><input type="number" value="' + proNum(settings.returnDays) + '" ' + pAct("proSetSetting", ["returnDays", pAct.VALUE], "input") + ' min="0"></div>' +
         '</div>' +
