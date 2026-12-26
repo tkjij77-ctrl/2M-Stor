@@ -2,7 +2,7 @@
 
 > هذا الملف **مُتحقَّق آليًا**: `node scripts/verify-schema-drift.js --repo`
 > يفشل إن تغيّر عدد الجداول أو السياسات هنا ولم يُحدَّث الملف.
-> آخر تحديث: 26 ديسمبر 2026 — بعد ترحيلَي إدارة العاملين `20261226120000` وأكواد الخصم والتقارير `20261226130000` (`coupons` · `coupon_redemptions` · `muse_report`).
+> آخر تحديث: 26 ديسمبر 2026 — بعد ترحيلات إدارة العاملين `20261226120000` وأكواد الخصم `20261226130000` وتقارير Muse `20261226140000` (`muse_report` بنطاق تواريخ · `muse_set_stock` المحروسة).
 
 ## الأرقام الحقيقية (من ملفات الترحيل لا من الذاكرة)
 
@@ -10,7 +10,7 @@
 |---|---|---|
 | جداول في `public` | **16** | الترحيلات كلها (7 أساس + `login_attempts` + `client_errors` + `banners` + `order_chat_links` + `telegram_config` + `telegram_admins` + `telegram_inbox`) |
 | سياسات RLS | **31** | الترحيلات كلها بالترتيب (منها 3 لـ`client_errors` و2 لـ`banners` و2 لـ`coupons` و1 لـ`coupon_redemptions`) |
-| دوال | **51** | منها 4 مساعدة أمنية · 4 دوال قفل دخول · `public_settings` للزائر · `client_errors_purge` · `place_store_order` · `get_order_by_token` · 8 دوال تيليجرام (`tg_*` · `admin_set_order_status`) · **`upsert_item` · `archive_all_items` (SEC-2)** · **`admin_set_profile` · `admin_profiles_with_email` · `guard_profile_privileges` (B2)** · **`coupon_check` · `coupon_redeem_prepare` · `admin_coupons` · `admin_coupon_upsert` · `admin_coupon_toggle` · `admin_coupon_delete` · `muse_report` · `touch_coupons` (A1/A2)** |
+| دوال | **52** | منها 4 مساعدة أمنية · 4 دوال قفل دخول · `public_settings` للزائر · `client_errors_purge` · `place_store_order` · `get_order_by_token` · 8 دوال تيليجرام (`tg_*` · `admin_set_order_status`) · **`upsert_item` · `archive_all_items` (SEC-2)** · **`admin_set_profile` · `admin_profiles_with_email` · `guard_profile_privileges` (B2)** · **`coupon_check` · `coupon_redeem_prepare` · `admin_coupons` · `admin_coupon_upsert` · `admin_coupon_toggle` · `admin_coupon_delete` · `muse_report` · `muse_set_stock` · `touch_coupons` (A1/A2)** |
 | مشغّلات (Triggers) | 12 | منها حارس تصعيد الدور · **`trg_profiles_guard_privileges` (B2: لا أحد يفعّل نفسه)** · **`trg_coupons_touch` (A1)** · `trg_banners_touch` · `trg_invoices_telegram` |
 | فهارس | 25 | منها فهرسان نصيان عربيان · 3 لجدول محاولات الدخول · فهرس زمني لأخطاء المستخدمين · 4 لطلبات الأونلاين والبنرات |
 

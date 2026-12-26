@@ -320,6 +320,7 @@ function proAdminRender() {
     if (proAdminState.view === 'workers') proLoadStaff();
     if (proAdminState.view === 'security') proLoadStaff();
     if (proAdminState.view === 'coupons') proLoadCoupons();
+    if (proAdminState.view === 'overview') proLoadMuseReport();
     if (proAdminState.view === 'banners') proLoadBanners().then(() => {
         const c = document.getElementById('proAdminContent');
         if (c && proAdminState.view === 'banners') c.innerHTML = (proPreview ? '' : '') + proViewBanners();
@@ -448,6 +449,52 @@ function proPayLabel(p) {
 // ═══════════════════════════════════════════════════════════════════════════
 //  4) الشاشة الرئيسية
 // ═══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
+//  📊 A2 (2026-12-26) — تقرير اليوم من السيرفر
+//
+//  نفس الدالة التي يقرأها Muse (`muse_report`) ⇒ كارت «مبيعات اليوم» هنا
+//  و`stor sales --today` هناك يُخرجان الرقم نفسه بالضبط، لأنه رقم واحد من
+//  مصدر واحد — لا حسابان في مكانين.
+//  بلا اتصال: نرجع لأرقام نسخة الجهاز ونقول ذلك صراحة في الكارت.
+// ═══════════════════════════════════════════════════════════════════════════
+
+let proMuseReport = null;
+let proMuseLoading = false;
+
+function proTodayIso() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+async function proLoadMuseReport(force) {
+    if (proPreview) return null;
+    if (typeof cloudReady !== 'function' || !cloudReady() || typeof sb === 'undefined' || !sb) return null;
+    if (proMuseLoading) return proMuseReport;
+    if (proMuseReport && !force) return proMuseReport;
+    proMuseLoading = true;
+    try {
+        const day = proTodayIso();
+        const { data, error } = await sb.rpc('muse_report', { p_from: day, p_to: day });
+        if (!error && data && data.sales) proMuseReport = data;
+    } catch (e) { /* بلا اتصال — نكمل بأرقام الجهاز */ }
+    proMuseLoading = false;
+    if (proAdminState.view === 'overview') {
+        const c = document.getElementById('proAdminContent');
+        if (c) c.innerHTML = proViewOverview();
+    }
+    return proMuseReport;
+}
+
+function proMuseRefresh() { proMuseReport = null; proAdminRender(); proLoadMuseReport(true); }
+
+/** خانة رقم صغيرة داخل بطاقة التقرير */
+function proMiniStat(label, value) {
+    return '<div style="background:var(--bg-soft);border:1px solid var(--border);border-radius:12px;padding:9px 10px;text-align:center">' +
+        '<div style="font-size:.68rem;font-weight:800;color:var(--text-muted);margin-bottom:3px">' + esc(label) + '</div>' +
+        '<div style="font-size:.95rem;font-weight:900">' + esc(value) + '</div>' +
+    '</div>';
+}
+
 function proViewOverview() {
     const orders = proAllOrders();
     const today = new Date().toDateString();
@@ -455,6 +502,10 @@ function proViewOverview() {
     const todaySales = todayOrders.filter(o => o.status !== 'ملغي' && o.status !== 'تم رفض الطلب')
         .reduce((s, o) => s + proNum(o.total), 0);
     const newCount = orders.filter(o => o.status === 'قيد المعالجة').length;
+    // 📊 A2: لو التقرير السيرفري متاح، أرقامه هي الحقيقة (ونقول المصدر في الكارت)
+    const rep = proMuseReport;
+    const srvSales = rep && rep.sales ? rep.sales : null;
+    const srvStock = rep && rep.stock ? rep.stock : null;
     let totalItems = 0, outCount = 0, lowCount = 0, stockValue = 0;
     (db || []).forEach(c => (c.items || []).forEach(it => {
         totalItems++;
@@ -462,6 +513,16 @@ function proViewOverview() {
         stockValue += q * itemPrice(it);
         if (q === 0) outCount++; else if (q <= getMin(it)) lowCount++;
     }));
+    if (srvStock) {
+        totalItems = proNum(srvStock.products);
+        outCount = proNum(srvStock.out_of_stock);
+        lowCount = proNum(srvStock.low_stock);
+        stockValue = proNum(srvStock.stock_value);
+    }
+    const todaySalesShown = srvSales ? proNum(srvSales.total) : todaySales;
+    const todayOrdersShown = srvSales ? proNum(srvSales.net_orders) : todayOrders.length;
+    const srvNote = srvSales ? '☁️ من السيرفر' : (proMuseLoading ? '⏳ جاري التحديث' : '💾 نسخة الجهاز');
+
     // مبيعات آخر 7 أيام
     const days = [];
     for (let i = 6; i >= 0; i--) {
@@ -505,8 +566,8 @@ function proViewOverview() {
         '</button>' +
         '<button class="pro-kpi-card" ' + pAct("proAdminGo", ["orders"], "click") + '>' +
             '<div class="pro-kpi-lbl">💵 مبيعات اليوم</div>' +
-            '<div class="pro-kpi-val">' + fmt(todaySales) + '</div>' +
-            '<div class="pro-kpi-note">' + todayOrders.length + ' طلب اليوم</div>' +
+            '<div class="pro-kpi-val">' + fmt(todaySalesShown) + '</div>' +
+            '<div class="pro-kpi-note">' + todayOrdersShown + ' طلب اليوم · ' + srvNote + '</div>' +
         '</button>' +
         '<button class="pro-kpi-card" ' + pAct("proAdminGo", ["products"], "click") + '>' +
             '<div class="pro-kpi-lbl">📦 المنتجات</div>' +
@@ -525,6 +586,29 @@ function proViewOverview() {
         '<button class="pro-quick-btn" ' + pAct("proAdminGo", ["banners"], "click") + '><span class="pro-quick-ic">🖼️</span> إضافة بنر إعلاني</button>' +
         '<button class="pro-quick-btn" ' + pAct("proAdminGo", ["settings"], "click") + '><span class="pro-quick-ic">⚙️</span> إعدادات المتجر</button>' +
         '<button class="pro-quick-btn" ' + pAct("proCloseAdminInvoices", [], "click") + '><span class="pro-quick-ic">📊</span> سجل الفواتير</button>' +
+    '</div>' +
+
+    /* 📊 A2 — بطاقة تقرير اليوم: نفس أرقام stor sales --today */
+    '<div class="pro-card">' +
+        '<div class="pro-card-head"><h3>📊 تقرير اليوم (السيرفر)</h3>' +
+            '<button class="pro-sec-more" ' + pAct("proMuseRefresh", [], "click") + '>🔄 تحديث</button></div>' +
+        (srvSales
+            ? '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:10px">' +
+                proMiniStat('الطلبات', String(proNum(srvSales.net_orders)) + (proNum(srvSales.cancelled) ? ' (+' + proNum(srvSales.cancelled) + ' ملغي)' : '')) +
+                proMiniStat('الإجمالي', fmt(proNum(srvSales.total)) + ' ج') +
+                proMiniStat('متوسط السلة', fmt(proNum(srvSales.avg_basket)) + ' ج') +
+                proMiniStat('وحدات مبيعة', String(proNum(srvSales.items_sold))) +
+                proMiniStat('خصومات', fmt(proNum(srvSales.discount)) + ' ج') +
+              '</div>' +
+              '<div style="font-size:.72rem;font-weight:800;color:var(--text-muted);margin-top:11px;line-height:1.9">' +
+                '☁️ الأرقام من القاعدة مباشرة — نفس ما يطبعه <span style="direction:ltr;display:inline-block;font-weight:900">stor sales --today</span> حرفًا بحرف.' +
+                (rep && rep.generated_at ? '<br>⏱️ آخر قراءة: ' + new Date(rep.generated_at).toLocaleTimeString('ar-EG') : '') +
+              '</div>'
+            : '<div style="padding:16px;text-align:center;color:var(--text-muted);font-weight:800;font-size:.83rem;line-height:1.9">' +
+                (proMuseLoading ? '⏳ جاري قراءة تقرير اليوم من السيرفر…' :
+                 '📡 تقرير السيرفر غير متاح الآن (بلا اتصال) — الأرقام أعلى الشاشة من نسخة الجهاز.<br>' +
+                 '<span style="font-size:.75rem">لو الحساب ليس عاملًا/مديرًا، السيرفر يرفض التقرير بحق.</span>') +
+              '</div>') +
     '</div>' +
 
     '<div class="pro-card">' +
